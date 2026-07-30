@@ -1,0 +1,184 @@
+"""REST surface, doc §05. Handlers are sync `def` on purpose: FastAPI runs them in
+its threadpool, which is what the blocking psycopg pool wants. The WebSocket path
+(batch 3) is async and never touches the database directly."""
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Header, HTTPException, Query
+
+from .. import db
+from ..config import settings
+from ..schemas import (
+    Device, IngestResult, ReadingFrame, ReadingIn, ReadingSeries,
+    Substation, SubstationDetail, Summary,
+)
+from ..services import health, ingest as ingest_svc, readings as readings_svc
+
+router = APIRouter(prefix="/api")
+
+# Latest reading per device, one index lookup per device rather than a table scan.
+LATEST_PER_DEVICE = """
+SELECT d.id, d.substation_id, d.status, d.rated_load_kw, r.active_power_kw, r.ts
+FROM device d
+LEFT JOIN LATERAL (
+    SELECT active_power_kw, ts FROM reading WHERE device_id = d.id ORDER BY ts DESC LIMIT 1
+) r ON true
+"""
+
+OPEN_ALERTS_BY_SUBSTATION = """
+SELECT d.substation_id,
+       count(*)                                        AS open_alerts,
+       count(*) FILTER (WHERE a.severity = 'critical') AS critical_alerts
+FROM alert a JOIN device d ON d.id = a.device_id
+WHERE a.status <> 'resolved'
+GROUP BY 1
+"""
+
+
+def _open_alerts_by_device() -> dict[int, dict]:
+    rows = db.query(
+        "SELECT device_id, count(*) AS open_alerts, "
+        "count(*) FILTER (WHERE severity = 'critical') AS critical_alerts "
+        "FROM alert WHERE status <> 'resolved' GROUP BY 1"
+    )
+    return {r["device_id"]: r for r in rows}
+
+
+# --------------------------------------------------------------------------- ingest
+
+@router.post("/ingest", response_model=IngestResult)
+def ingest(readings: list[ReadingIn], x_ingest_token: str = Header(default="")) -> IngestResult:
+    """Gateway entrypoint. The simulator worker posts batches here."""
+    if x_ingest_token != settings.ingest_token:
+        raise HTTPException(401, "bad ingest token")
+    if not readings:
+        return IngestResult(accepted=0, clamped=0, rejected=0)
+    if len(readings) > 5000:
+        raise HTTPException(413, "batch too large (max 5000)")
+    return ingest_svc.ingest(readings)
+
+
+# ---------------------------------------------------------------------------- reads
+
+@router.get("/summary", response_model=Summary)
+def summary() -> Summary:
+    devices = db.query(LATEST_PER_DEVICE)
+    alerts = _open_alerts_by_device()
+
+    by_health: dict[str, int] = {"normal": 0, "warning": 0, "critical": 0, "offline": 0}
+    for d in devices:
+        a = alerts.get(d["id"], {})
+        h = health.device_health(
+            d["status"], d["active_power_kw"], d["rated_load_kw"],
+            a.get("open_alerts", 0), a.get("critical_alerts", 0),
+        )
+        by_health[h] += 1
+
+    # ponytail: scans today's readings to find the grid-wide peak. Cheap at demo
+    # volume; becomes a continuous aggregate the moment TimescaleDB is real.
+    peak = db.query_one(
+        "SELECT coalesce(max(total), 0) AS peak FROM ("
+        "  SELECT sum(active_power_kw) AS total FROM reading"
+        "  WHERE ts >= date_trunc('day', now()) GROUP BY ts) x"
+    )
+    counts = db.query_one(
+        "SELECT (SELECT count(*) FROM substation) AS substations, "
+        "(SELECT count(*) FROM alert WHERE status <> 'resolved') AS active_alerts"
+    )
+
+    return Summary(
+        total_load_kw=round(sum(d["active_power_kw"] or 0.0 for d in devices), 2),
+        peak_load_kw_today=round(peak["peak"], 2),
+        active_alerts=counts["active_alerts"],
+        devices_total=len(devices),
+        devices_online=sum(1 for d in devices if d["status"] == "online"),
+        nodes_by_health=by_health,
+        substations=counts["substations"],
+        as_of=max((d["ts"] for d in devices if d["ts"]), default=None),
+    )
+
+
+@router.get("/substations", response_model=list[Substation])
+def substations() -> list[Substation]:
+    return _substation_rollup()
+
+
+@router.get("/substations/{substation_id}", response_model=SubstationDetail)
+def substation_detail(substation_id: int) -> SubstationDetail:
+    rows = _substation_rollup(substation_id)
+    if not rows:
+        raise HTTPException(404, "substation not found")
+    devices = db.query(
+        "SELECT * FROM device WHERE substation_id = %s ORDER BY label", (substation_id,)
+    )
+    return SubstationDetail(**rows[0].model_dump(), devices=[Device(**d) for d in devices])
+
+
+def _substation_rollup(substation_id: int | None = None) -> list[Substation]:
+    sql = f"""
+    WITH latest AS ({LATEST_PER_DEVICE}), alerts AS ({OPEN_ALERTS_BY_SUBSTATION})
+    SELECT s.id, s.name, s.region, s.capacity_kw, s.lat, s.lng,
+           count(l.id)                                       AS device_count,
+           count(*) FILTER (WHERE l.status = 'online')        AS online_count,
+           coalesce(sum(l.active_power_kw), 0)                AS load_kw,
+           coalesce(max(a.open_alerts), 0)                    AS open_alerts,
+           coalesce(max(a.critical_alerts), 0)                AS critical_alerts
+    FROM substation s
+    LEFT JOIN latest l ON l.substation_id = s.id
+    LEFT JOIN alerts a ON a.substation_id = s.id
+    WHERE (%s::int IS NULL OR s.id = %s)
+    GROUP BY s.id ORDER BY s.name
+    """
+    out = []
+    for r in db.query(sql, (substation_id, substation_id)):
+        load_pct = 100.0 * r["load_kw"] / r["capacity_kw"] if r["capacity_kw"] else 0.0
+        out.append(
+            Substation(
+                **{k: r[k] for k in
+                   ("id", "name", "region", "capacity_kw", "lat", "lng",
+                    "device_count", "online_count", "open_alerts")},
+                load_kw=round(r["load_kw"], 2),
+                load_pct=round(load_pct, 1),
+                health=health.substation_health(
+                    load_pct, r["open_alerts"], r["critical_alerts"], r["online_count"]
+                ),
+            )
+        )
+    return out
+
+
+@router.get("/devices", response_model=list[Device])
+def devices(substation_id: int | None = None, status: str | None = None) -> list[Device]:
+    rows = db.query(
+        "SELECT * FROM device WHERE (%s::int IS NULL OR substation_id = %s) "
+        "AND (%s::text IS NULL OR status = %s) ORDER BY label",
+        (substation_id, substation_id, status, status),
+    )
+    return [Device(**r) for r in rows]
+
+
+@router.get("/devices/{device_id}/latest", response_model=ReadingFrame)
+def device_latest(device_id: int) -> ReadingFrame:
+    frame = ingest_svc.latest(device_id)
+    if frame is None:
+        raise HTTPException(404, "no readings for device")
+    return frame
+
+
+@router.get("/devices/{device_id}/readings", response_model=ReadingSeries)
+def device_readings(
+    device_id: int,
+    frm: datetime | None = Query(default=None, alias="from"),
+    to: datetime | None = None,
+    bucket: str = "auto",
+) -> ReadingSeries:
+    to = to or datetime.now(timezone.utc)
+    frm = frm or to - timedelta(hours=1)
+    if frm >= to:
+        raise HTTPException(422, "`from` must be before `to`")
+    if not db.query_one("SELECT 1 FROM device WHERE id = %s", (device_id,)):
+        raise HTTPException(404, "device not found")
+    try:
+        return readings_svc.series(device_id, frm, to, bucket)
+    except ValueError as e:
+        raise HTTPException(422, str(e))

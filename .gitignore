@@ -1,0 +1,28 @@
+# Environment
+.env
+.venv/
+env/
+venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editor/Agent
+.vscode/
+.idea/
+.claude/
+.gemini/
+
+# OS generated
+.DS_Store
+Thumbs.db
