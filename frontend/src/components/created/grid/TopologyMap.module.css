@@ -58,7 +58,9 @@
   position: relative;
   z-index: 1;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  height: 420px; /* Constant height for all views */
 }
 
 .browserWindow.firstTabActive {
@@ -81,23 +83,63 @@
   margin: 0;
 }
 
-.closeButton {
-  background: none;
-  border: none;
-  color: var(--gs-text-secondary);
-  cursor: pointer;
-  padding: var(--gs-space-1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--gs-radius-sm);
-  transition: all var(--gs-duration-fast);
+.allGridsContainer {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--gs-space-4);
+  min-height: 380px;
 }
 
-.closeButton:hover {
-  color: var(--gs-text-primary);
+.squircle {
   background-color: var(--gs-surface-sunken);
+  border: 1px solid var(--gs-border-subtle);
+  border-radius: 24px; /* Pronounced rounded squircle corners */
+  padding: var(--gs-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-space-4);
+  cursor: pointer;
+  transition: all var(--gs-duration-fast);
+  justify-content: center;
+  align-items: center;
 }
+
+.squircle:hover {
+  background-color: var(--gs-surface-raised);
+  border-color: var(--gs-border);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.squircleTitle {
+  font-size: var(--gs-text-lg);
+  font-weight: 600;
+  color: var(--gs-text-primary);
+  margin: 0;
+  text-align: center;
+}
+
+.miniGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+
+.miniDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: var(--gs-status-offline);
+  transition: background-color var(--gs-duration-fast);
+}
+
+.miniDot.normal { background-color: var(--gs-success, #10b981); }
+.miniDot.warning { background-color: var(--gs-warning, #f59e0b); }
+.miniDot.critical { background-color: var(--gs-destructive, #ef4444); }
+.miniDot.offline { background-color: var(--gs-muted, #6b7280); }
 
 .grid {
   display: grid;
