@@ -1,0 +1,53 @@
+.grid {
+  display: grid;
+  grid-template-areas:
+    'kpi      kpi'
+    'topology alerts'
+    'charts   alerts'
+    'cost     cost';
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: var(--gs-space-4);
+  width: 100%;
+  max-width: var(--gs-content-max);
+  margin-inline: auto;
+  padding: var(--gs-space-4);
+}
+
+.kpi {
+  grid-area: kpi;
+  min-width: 0;
+}
+
+.topology {
+  grid-area: topology;
+  min-width: 0;
+}
+
+.charts {
+  grid-area: charts;
+  min-width: 0;
+}
+
+.cost {
+  grid-area: cost;
+  min-width: 0;
+}
+
+.alerts {
+  grid-area: alerts;
+  min-width: 0;
+}
+
+/* One column before the alert rail gets too narrow to read. */
+@media (width <= 900px) {
+  .grid {
+    grid-template-areas:
+      'kpi'
+      'topology'
+      'alerts'
+      'charts'
+      'cost';
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--gs-space-3);
+  }
+}

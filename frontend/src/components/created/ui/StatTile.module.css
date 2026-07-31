@@ -1,0 +1,59 @@
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-space-1);
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--gs-text-xs);
+  font-weight: var(--gs-weight-medium);
+  color: var(--gs-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.value {
+  display: flex;
+  gap: var(--gs-space-2);
+  align-items: baseline;
+  font-size: var(--gs-text-hero);
+  font-weight: var(--gs-weight-semibold);
+  line-height: var(--gs-leading-tight);
+  color: var(--gs-text-primary);
+}
+
+.unit {
+  font-size: var(--gs-text-lg);
+  font-weight: var(--gs-weight-regular);
+  color: var(--gs-text-muted);
+}
+
+.normal {
+  color: var(--gs-status-normal);
+}
+
+.warning {
+  color: var(--gs-status-warning);
+}
+
+.critical {
+  color: var(--gs-status-critical);
+}
+
+.detail {
+  font-size: var(--gs-text-sm);
+  color: var(--gs-text-secondary);
+}
+
+.chart {
+  margin-top: var(--gs-space-2);
+}
+
+/* Reserves the hero line's height so the tile does not jump when data lands. */
+.placeholder {
+  width: 60%;
+  height: var(--gs-text-hero);
+  background: var(--gs-surface-sunken);
+  border-radius: var(--gs-radius-sm);
+}

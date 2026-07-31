@@ -1,0 +1,38 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-space-2);
+  align-items: center;
+  justify-content: center;
+  padding: var(--gs-space-8) var(--gs-space-4);
+  text-align: center;
+}
+
+.icon {
+  font-size: var(--gs-text-xl);
+  line-height: 1;
+}
+
+.neutral {
+  color: var(--gs-text-muted);
+}
+
+.critical {
+  color: var(--gs-status-critical);
+}
+
+.title {
+  font-size: var(--gs-text-base);
+  font-weight: var(--gs-weight-medium);
+  color: var(--gs-text-secondary);
+}
+
+.hint {
+  max-width: 42ch;
+  font-size: var(--gs-text-sm);
+  color: var(--gs-text-muted);
+}
+
+.action {
+  margin-top: var(--gs-space-2);
+}

@@ -1,0 +1,39 @@
+.picker {
+  display: flex;
+  background-color: var(--gs-surface-sunken);
+  border-radius: var(--gs-radius-sm);
+  padding: 2px;
+  width: fit-content;
+}
+
+.button {
+  background: transparent;
+  border: none;
+  color: var(--gs-text-secondary);
+  font-size: var(--gs-text-sm);
+  padding: var(--gs-space-1) var(--gs-space-3);
+  border-radius: var(--gs-radius-sm);
+  cursor: pointer;
+  transition: background-color var(--gs-duration-fast), color var(--gs-duration-fast);
+}
+
+.button:hover:not(:disabled) {
+  color: var(--gs-text-primary);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--gs-focus);
+  outline-offset: -2px;
+}
+
+.button.active {
+  background-color: var(--gs-surface-raised);
+  color: var(--gs-text-primary);
+  box-shadow: var(--gs-shadow-sm);
+  font-weight: 500;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

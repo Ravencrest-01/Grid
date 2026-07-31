@@ -1,0 +1,49 @@
+.container {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--gs-radius-sm);
+  border: 1px solid var(--gs-border);
+  background-color: var(--gs-surface-page);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--gs-text-sm);
+}
+
+.table th,
+.table td {
+  padding: var(--gs-space-2) var(--gs-space-4);
+  border-bottom: 1px solid var(--gs-border);
+}
+
+.table th {
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--gs-text-secondary);
+  background-color: var(--gs-surface-sunken);
+  position: sticky;
+  top: 0;
+}
+
+.table tbody tr:hover {
+  background-color: var(--gs-surface-overlay);
+}
+
+.alignLeft {
+  text-align: left;
+}
+
+.alignRight {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  padding: var(--gs-space-6);
+  text-align: center;
+  color: var(--gs-text-muted);
+  background-color: var(--gs-surface-sunken);
+  border-radius: var(--gs-radius-sm);
+}

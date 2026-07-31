@@ -1,0 +1,42 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0; /* lets wide children scroll instead of blowing out the grid */
+  background: var(--gs-surface-card);
+  border: 1px solid var(--gs-border);
+  border-radius: var(--gs-radius-lg);
+  box-shadow: var(--gs-shadow-sm);
+}
+
+.header {
+  display: flex;
+  gap: var(--gs-space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--gs-space-4) var(--gs-space-5);
+  border-bottom: 1px solid var(--gs-border);
+}
+
+.title {
+  font-size: var(--gs-text-lg);
+  font-weight: var(--gs-weight-semibold);
+  line-height: var(--gs-leading-tight);
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--gs-space-2);
+  align-items: center;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  padding: var(--gs-space-5);
+}
+
+.bodyFlush {
+  flex: 1;
+  min-width: 0;
+}

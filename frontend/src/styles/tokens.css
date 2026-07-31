@@ -1,0 +1,221 @@
+/* ============================================================================
+   GridSight design tokens — THE design file.
+   Re-skinning the entire product means editing this file and nothing else.
+   No other file in src/ may declare a colour, font, radius or motion value.
+
+   Colours are documented in docs/frontend/DESIGN.md. The categorical palette is
+   validated, not chosen by eye:
+     worst adjacent CVD ΔE 9.1 light / 8.4 dark   (>= 8 target)
+     worst adjacent normal-vision ΔE 19.6 / 19.3  (>= 15 floor)
+   Light mode WARNs below 3:1 on aqua/yellow/magenta — those slots carry direct
+   labels or a table view (the relief rule). Re-run the validator after any edit.
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* --- surfaces ---------------------------------------------------------- */
+  --gs-surface-page: #f9f9f7;
+  --gs-surface-card: #fcfcfb;
+  --gs-surface-raised: #ffffff;
+  --gs-surface-sunken: #f0efec;
+  --gs-surface-overlay: rgb(11 11 11 / 45%);
+
+  /* --- ink --------------------------------------------------------------- */
+  --gs-text-primary: #0b0b0b;
+  --gs-text-secondary: #52514e;
+  --gs-text-muted: #898781;
+  --gs-text-inverse: #ffffff;
+
+  /* --- lines ------------------------------------------------------------- */
+  --gs-border: rgb(11 11 11 / 10%);
+  --gs-border-strong: #c3c2b7;
+
+  /* --- status: node health. Fixed in both themes, never reused as a series.
+         Keys match the backend's NodeHealth union exactly, so an API string
+         indexes straight into a token with no mapping table to drift. ------- */
+  --gs-status-normal: #0ca30c;
+  --gs-status-warning: #fab219;
+  --gs-status-critical: #d03b3b;
+  --gs-status-offline: #898781;
+  --gs-status-normal-wash: rgb(12 163 12 / 10%);
+  --gs-status-warning-wash: rgb(250 178 25 / 14%);
+  --gs-status-critical-wash: rgb(208 59 59 / 12%);
+  --gs-status-offline-wash: rgb(137 135 129 / 12%);
+
+  /* --- categorical series. Fixed order, never cycled. A 9th series folds
+         into "Other" or becomes small multiples. --------------------------- */
+  --gs-series-1: #2a78d6; /* blue    — active power */
+  --gs-series-2: #eb6834; /* orange  — voltage */
+  --gs-series-3: #1baf7a; /* aqua    — current */
+  --gs-series-4: #eda100; /* yellow  — frequency */
+  --gs-series-5: #e87ba4; /* magenta — power factor */
+  --gs-series-6: #008300; /* green */
+  --gs-series-7: #4a3aa7; /* violet */
+  --gs-series-8: #e34948; /* red */
+
+  /* --- sequential ramp: one hue, light to dark. Magnitude only. ----------- */
+  --gs-seq-100: #cde2fb;
+  --gs-seq-200: #9ec5f4;
+  --gs-seq-300: #6da7ec;
+  --gs-seq-400: #3987e5;
+  --gs-seq-500: #256abf;
+  --gs-seq-600: #184f95;
+  --gs-seq-700: #0d366b;
+
+  /* --- chart chrome: recessive by design ---------------------------------- */
+  --gs-chart-grid: #e1e0d9;
+  --gs-chart-axis: #c3c2b7;
+  --gs-chart-baseline: #c3c2b7;
+
+  /* --- focus -------------------------------------------------------------- */
+  --gs-focus: #2a78d6;
+
+  /* --- elevation ---------------------------------------------------------- */
+  --gs-shadow-sm: 0 1px 2px rgb(11 11 11 / 6%);
+  --gs-shadow-md: 0 2px 8px rgb(11 11 11 / 8%);
+  --gs-shadow-lg: 0 8px 32px rgb(11 11 11 / 14%);
+
+  /* ==========================================================================
+     Theme-invariant below this line: spacing, type, radius, motion.
+     ====================================================================== */
+
+  /* --- space: 4px scale --------------------------------------------------- */
+  --gs-space-1: 4px;
+  --gs-space-2: 8px;
+  --gs-space-3: 12px;
+  --gs-space-4: 16px;
+  --gs-space-5: 20px;
+  --gs-space-6: 24px;
+  --gs-space-8: 32px;
+  --gs-space-10: 40px;
+  --gs-space-12: 48px;
+  --gs-space-16: 64px;
+
+  /* --- radius ------------------------------------------------------------- */
+  --gs-radius-sm: 4px;
+  --gs-radius-md: 8px;
+  --gs-radius-lg: 12px;
+  --gs-radius-pill: 999px;
+
+  /* --- type: system sans everywhere, including hero figures ---------------- */
+  --gs-font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --gs-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+
+  --gs-text-xs: 0.6875rem; /* 11px — axis ticks, meta */
+  --gs-text-sm: 0.8125rem; /* 13px — labels, table */
+  --gs-text-base: 0.9375rem; /* 15px — body */
+  --gs-text-lg: 1.125rem; /* 18px — card titles */
+  --gs-text-xl: 1.5rem; /* 24px */
+  --gs-text-hero: 2.25rem; /* 36px — KPI values */
+
+  --gs-weight-regular: 400;
+  --gs-weight-medium: 500;
+  --gs-weight-semibold: 600;
+
+  --gs-leading-tight: 1.2;
+  --gs-leading-normal: 1.5;
+
+  /* --- motion -------------------------------------------------------------- */
+  --gs-duration-fast: 120ms;
+  --gs-duration-base: 200ms;
+  --gs-ease: cubic-bezier(0.2, 0, 0.2, 1);
+
+  /* --- layout -------------------------------------------------------------- */
+  --gs-header-height: 56px;
+  --gs-content-max: 1600px;
+  --gs-alerts-max-height: 70vh;
+}
+
+/* ============================================================================
+   Dark theme. Selected steps for the dark surface, NOT an inverted flip.
+   Declared under both scopes so the user's toggle beats the OS setting in
+   both directions: the :not() guard lets a light stamp win over OS-dark, and
+   :where() keeps the media block's specificity at zero so the toggle wins.
+   ========================================================================= */
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme='light'])) {
+    color-scheme: dark;
+
+    --gs-surface-page: #0d0d0d;
+    --gs-surface-card: #1a1a19;
+    --gs-surface-raised: #232322;
+    --gs-surface-sunken: #131312;
+    --gs-surface-overlay: rgb(0 0 0 / 60%);
+
+    --gs-text-primary: #ffffff;
+    --gs-text-secondary: #c3c2b7;
+    --gs-text-muted: #898781;
+    --gs-text-inverse: #0b0b0b;
+
+    --gs-border: rgb(255 255 255 / 10%);
+    --gs-border-strong: #383835;
+
+    --gs-status-normal-wash: rgb(12 163 12 / 16%);
+    --gs-status-warning-wash: rgb(250 178 25 / 18%);
+    --gs-status-critical-wash: rgb(208 59 59 / 20%);
+    --gs-status-offline-wash: rgb(137 135 129 / 16%);
+
+    --gs-series-1: #3987e5;
+    --gs-series-2: #d95926;
+    --gs-series-3: #199e70;
+    --gs-series-4: #c98500;
+    --gs-series-5: #d55181;
+    --gs-series-6: #008300;
+    --gs-series-7: #9085e9;
+    --gs-series-8: #e66767;
+
+    --gs-chart-grid: #2c2c2a;
+    --gs-chart-axis: #383835;
+    --gs-chart-baseline: #383835;
+
+    --gs-focus: #3987e5;
+
+    --gs-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+    --gs-shadow-md: 0 2px 8px rgb(0 0 0 / 48%);
+    --gs-shadow-lg: 0 8px 32px rgb(0 0 0 / 60%);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --gs-surface-page: #0d0d0d;
+  --gs-surface-card: #1a1a19;
+  --gs-surface-raised: #232322;
+  --gs-surface-sunken: #131312;
+  --gs-surface-overlay: rgb(0 0 0 / 60%);
+
+  --gs-text-primary: #ffffff;
+  --gs-text-secondary: #c3c2b7;
+  --gs-text-muted: #898781;
+  --gs-text-inverse: #0b0b0b;
+
+  --gs-border: rgb(255 255 255 / 10%);
+  --gs-border-strong: #383835;
+
+  --gs-status-normal-wash: rgb(12 163 12 / 16%);
+  --gs-status-warning-wash: rgb(250 178 25 / 18%);
+  --gs-status-critical-wash: rgb(208 59 59 / 20%);
+  --gs-status-offline-wash: rgb(137 135 129 / 16%);
+
+  --gs-series-1: #3987e5;
+  --gs-series-2: #d95926;
+  --gs-series-3: #199e70;
+  --gs-series-4: #c98500;
+  --gs-series-5: #d55181;
+  --gs-series-6: #008300;
+  --gs-series-7: #9085e9;
+  --gs-series-8: #e66767;
+
+  --gs-chart-grid: #2c2c2a;
+  --gs-chart-axis: #383835;
+  --gs-chart-baseline: #383835;
+
+  --gs-focus: #3987e5;
+
+  --gs-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --gs-shadow-md: 0 2px 8px rgb(0 0 0 / 48%);
+  --gs-shadow-lg: 0 8px 32px rgb(0 0 0 / 60%);
+}

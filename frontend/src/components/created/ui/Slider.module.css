@@ -1,0 +1,39 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-space-3);
+  width: 100%;
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.label {
+  font-size: var(--gs-text-sm);
+  font-weight: var(--gs-weight-medium);
+  color: var(--gs-text-primary);
+}
+
+.value {
+  font-size: var(--gs-text-sm);
+  color: var(--gs-text-secondary);
+
+  /* A value that changes as you drag must not reflow the row. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* shadcn paints the track with `bg-muted`, which our bridge maps to
+   --gs-surface-sunken. That is right for a recessed panel but invisible as a
+   control track — against --gs-surface-card it is roughly a 2% luminance
+   difference, so the unfilled part of the slider simply disappeared. Re-point it
+   at a token with real contrast.
+
+   Targeting data-slot is shadcn's documented theming hook and is how the
+   imported/ contract says to restyle vendored source — wrap and override rather
+   than edit the file. */
+.container :global([data-slot='slider-track']) {
+  background: var(--gs-border-strong);
+}

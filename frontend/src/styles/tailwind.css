@@ -1,0 +1,78 @@
+/* ============================================================================
+   Tailwind v4 + the GridSight token bridge.
+
+   This file exists so vendored components (shadcn, Aceternity, React Bits) can
+   be styled with Tailwind utilities and still obey GridSight's design system.
+   It declares NO values of its own — every entry points at a --gs-* token, so
+   styles/tokens.css remains the single file that governs the design.
+
+   `@theme inline` matters: it makes the generated utility reference var(--gs-…)
+   at use time rather than copying the value at build time. That is what lets a
+   shadcn component styled `bg-card` follow our light/dark switch automatically,
+   with no `.dark` class and no second palette to keep in sync.
+   ========================================================================= */
+
+@import 'tailwindcss';
+
+/* Our theme is driven by data-theme on <html> (see lib/theme.ts), not by a
+   `.dark` class. Point Tailwind's dark variant at the same attribute so any
+   `dark:` utility a vendored component ships still resolves correctly. */
+@custom-variant dark (&:is(:root[data-theme='dark'] *, :root[data-theme='dark']));
+
+@theme inline {
+  /* --- shadcn's semantic slots, mapped onto GridSight tokens ------------- */
+  --color-background: var(--gs-surface-page);
+  --color-foreground: var(--gs-text-primary);
+
+  --color-card: var(--gs-surface-card);
+  --color-card-foreground: var(--gs-text-primary);
+
+  --color-popover: var(--gs-surface-raised);
+  --color-popover-foreground: var(--gs-text-primary);
+
+  --color-primary: var(--gs-series-1);
+  --color-primary-foreground: var(--gs-text-inverse);
+
+  --color-secondary: var(--gs-surface-sunken);
+  --color-secondary-foreground: var(--gs-text-primary);
+
+  --color-muted: var(--gs-surface-sunken);
+  --color-muted-foreground: var(--gs-text-muted);
+
+  --color-accent: var(--gs-surface-sunken);
+  --color-accent-foreground: var(--gs-text-primary);
+
+  --color-destructive: var(--gs-status-critical);
+  --color-destructive-foreground: var(--gs-text-inverse);
+
+  --color-border: var(--gs-border);
+  --color-input: var(--gs-border-strong);
+  --color-ring: var(--gs-focus);
+
+  /* --- GridSight's own roles, available as utilities --------------------- */
+  --color-surface-page: var(--gs-surface-page);
+  --color-surface-card: var(--gs-surface-card);
+  --color-surface-raised: var(--gs-surface-raised);
+  --color-surface-sunken: var(--gs-surface-sunken);
+
+  --color-status-normal: var(--gs-status-normal);
+  --color-status-warning: var(--gs-status-warning);
+  --color-status-critical: var(--gs-status-critical);
+  --color-status-offline: var(--gs-status-offline);
+
+  --color-series-1: var(--gs-series-1);
+  --color-series-2: var(--gs-series-2);
+  --color-series-3: var(--gs-series-3);
+  --color-series-4: var(--gs-series-4);
+  --color-series-5: var(--gs-series-5);
+
+  /* --- shape, type, motion ---------------------------------------------- */
+  --radius-sm: var(--gs-radius-sm);
+  --radius-md: var(--gs-radius-md);
+  --radius-lg: var(--gs-radius-lg);
+
+  --font-sans: var(--gs-font-sans);
+  --font-mono: var(--gs-font-mono);
+
+  --spacing-header: var(--gs-header-height);
+}

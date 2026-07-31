@@ -1,0 +1,89 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-space-6);
+  width: 100%;
+}
+
+.metricsRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: var(--gs-space-4);
+  padding-bottom: var(--gs-space-4);
+  border-bottom: 1px solid var(--gs-border);
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-space-1);
+}
+
+.alignRight {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.label {
+  font-size: var(--gs-text-xs);
+  color: var(--gs-text-secondary);
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.value {
+  font-size: var(--gs-text-lg);
+  color: var(--gs-text-primary);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.positive {
+  color: var(--gs-status-normal);
+}
+
+.negative {
+  color: var(--gs-status-critical);
+}
+
+.chartArea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-space-3);
+}
+
+.barContainer {
+  display: flex;
+  align-items: center;
+  gap: var(--gs-space-4);
+}
+
+.barLabel {
+  width: 60px;
+  font-size: var(--gs-text-sm);
+  color: var(--gs-text-secondary);
+  font-weight: 500;
+}
+
+.barTrack {
+  flex: 1;
+  height: 12px;
+  background-color: var(--gs-surface-sunken);
+  border-radius: var(--gs-radius-pill);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: var(--gs-radius-pill);
+  transition: width var(--gs-duration-base) var(--gs-ease);
+}
+
+.baseline {
+  background-color: var(--gs-text-muted);
+}
+
+.shifted {
+  background-color: var(--gs-series-3); /* aqua */
+}
