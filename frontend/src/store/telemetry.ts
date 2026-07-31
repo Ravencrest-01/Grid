@@ -1,5 +1,6 @@
+export type { LogEntry } from '@/types/api';
 import { create } from 'zustand';
-import type { NodeHealth, ReadingFrame, TelemetryMessage } from '@/types/api';
+import type { LogEntry, NodeHealth, ReadingFrame, TelemetryMessage } from '@/types/api';
 import { RingBuffer } from '@/lib/ring';
 import { useAlertsStore } from './alerts';
 import { toast } from 'sonner';
@@ -9,19 +10,13 @@ export const RING_N = 300;
 export interface DeviceLive {
   health: NodeHealth;
   latestScore: number | null;
-  activePowerKw: RingBuffer<{ ts: string; val: number }>;
-  voltageV: RingBuffer<{ ts: string; val: number }>;
-  currentA: RingBuffer<{ ts: string; val: number }>;
-  frequencyHz: RingBuffer<{ ts: string; val: number }>;
-  powerFactor: RingBuffer<{ ts: string; val: number }>;
+  activePowerKw: RingBuffer<{ ts: string; val: number | null }>;
+  voltageV: RingBuffer<{ ts: string; val: number | null }>;
+  currentA: RingBuffer<{ ts: string; val: number | null }>;
+  frequencyHz: RingBuffer<{ ts: string; val: number | null }>;
+  powerFactor: RingBuffer<{ ts: string; val: number | null }>;
 }
 
-export interface LogEntry {
-  id: number;
-  ts: string;
-  deviceId: number;
-  message: string;
-}
 
 export interface TelemetryState {
   devices: Record<number, DeviceLive>;

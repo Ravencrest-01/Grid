@@ -1,12 +1,10 @@
 import { Drawer } from '@/components/created/ui/Drawer';
 import { StatTile } from '@/components/created/ui/StatTile';
 import { Badge } from '@/components/created/ui';
-import type { NodeHealth, Alert } from '@/types/api';
+import type { NodeHealth, Alert, Metrics } from '@/types/api';
 import { formatPower, formatVolts, formatAmps, formatHz, formatPowerFactor, formatDateTime } from '@/lib/format';
-import { useTelemetryStore } from '@/store/telemetry';
 import { LiveCharts } from './LiveCharts';
 import type { DataPoint } from './LiveCharts';
-import { useMemo } from 'react';
 import styles from './NodeDrawer.module.css';
 
 export interface NodeDrawerProps {
@@ -16,14 +14,12 @@ export interface NodeDrawerProps {
   label?: string;
   health?: NodeHealth;
   loading?: boolean;
-  metrics?: {
-    active_power_kw: number;
-    voltage_v: number;
-    current_a: number;
-    frequency_hz: number;
-    power_factor: number;
-  };
+  metrics?: Metrics;
   alerts?: Alert[];
+  /** Live tail for the charts, assembled by the container.
+   *  Read from the store here originally, which made this component fetch
+   *  its own data and broke the rule that keeps components/ liftable. */
+  liveData?: DataPoint[];
 }
 
 export function NodeDrawer({
@@ -35,33 +31,8 @@ export function NodeDrawer({
   loading,
   metrics,
   alerts = [],
+  liveData = [],
 }: NodeDrawerProps) {
-  const liveDevice = useTelemetryStore((state) => deviceId !== null ? state.devices[deviceId] : null);
-
-  const liveData = useMemo(() => {
-    if (!liveDevice) return [];
-    
-    const tsArray = liveDevice.activePowerKw.toArray();
-    const vArray = liveDevice.voltageV.toArray();
-    const cArray = liveDevice.currentA.toArray();
-    const hzArray = liveDevice.frequencyHz.toArray();
-    const pfArray = liveDevice.powerFactor.toArray();
-    
-    const count = tsArray.length;
-    const points: DataPoint[] = [];
-    
-    for (let i = 0; i < count; i++) {
-      points.push({
-        ts: tsArray[i].ts,
-        active_power_kw: tsArray[i].val,
-        voltage_v: vArray[i]?.val ?? 0,
-        current_a: cArray[i]?.val ?? 0,
-        frequency_hz: hzArray[i]?.val ?? 0,
-        power_factor: pfArray[i]?.val ?? 0,
-      });
-    }
-    return points;
-  }, [liveDevice]);
 
   const currentMetrics = liveData.length > 0 ? liveData[liveData.length - 1] : metrics;
 
@@ -74,7 +45,7 @@ export function NodeDrawer({
       onClose={onClose}
       side="right"
       title={label || `Device ${deviceId}`}
-      className="sm:max-w-4xl w-[95vw] sm:w-[85vw] p-6 flex flex-col"
+      className="sm:max-w-4xl w-full p-6 flex flex-col"
     >
       <div className={styles.header}>
         <h2 className={styles.title}>{label || `Device ${deviceId}`}</h2>
@@ -90,11 +61,28 @@ export function NodeDrawer({
               <h3 className={styles.sectionTitle}>Current Metrics</h3>
               {currentMetrics ? (
                 <div className={styles.metricsGrid}>
-                  <StatTile label="Power" value={formatPower(currentMetrics.active_power_kw).value} unit={formatPower(currentMetrics.active_power_kw).unit} />
-                  <StatTile label="Voltage" value={formatVolts(currentMetrics.voltage_v)} />
-                  <StatTile label="Current" value={formatAmps(currentMetrics.current_a)} />
-                  <StatTile label="Frequency" value={formatHz(currentMetrics.frequency_hz)} />
-                  <StatTile label="Power Factor" value={formatPowerFactor(currentMetrics.power_factor)} />
+                  {/* A tile is shown only for a metric this source measures.
+                      Rendering "0 V" for a national generation feed states a
+                      measurement that was never taken. */}
+                  {currentMetrics.active_power_kw != null && (
+                    <StatTile
+                      label="Power"
+                      value={formatPower(currentMetrics.active_power_kw).value}
+                      unit={formatPower(currentMetrics.active_power_kw).unit}
+                    />
+                  )}
+                  {currentMetrics.voltage_v != null && (
+                    <StatTile label="Voltage" value={formatVolts(currentMetrics.voltage_v)} />
+                  )}
+                  {currentMetrics.current_a != null && (
+                    <StatTile label="Current" value={formatAmps(currentMetrics.current_a)} />
+                  )}
+                  {currentMetrics.frequency_hz != null && (
+                    <StatTile label="Frequency" value={formatHz(currentMetrics.frequency_hz)} />
+                  )}
+                  {currentMetrics.power_factor != null && (
+                    <StatTile label="Power Factor" value={formatPowerFactor(currentMetrics.power_factor)} />
+                  )}
                 </div>
               ) : (
                 <div className={styles.empty}>No recent metrics</div>

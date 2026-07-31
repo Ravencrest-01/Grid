@@ -100,6 +100,29 @@ export function TopologyContainer({ selectedSubstationId, onSubstationSelect }: 
     return devices.find(d => d.id === selectedNodeId);
   }, [devices, selectedNodeId]);
 
+
+  // The live tail for the drawer's charts. This is container work: NodeDrawer is
+  // presentational and may not touch the store (COMPONENTS.md §2 rule 1).
+  const liveDevice = useTelemetryStore((state) =>
+    selectedNodeId !== null ? state.devices[selectedNodeId] : null,
+  );
+  const drawerLiveData = useMemo(() => {
+    if (!liveDevice) return [];
+    const ts = liveDevice.activePowerKw.toArray();
+    const v = liveDevice.voltageV.toArray();
+    const c = liveDevice.currentA.toArray();
+    const hz = liveDevice.frequencyHz.toArray();
+    const pf = liveDevice.powerFactor.toArray();
+    return ts.map((point, i) => ({
+      ts: point.ts,
+      active_power_kw: point.val,
+      voltage_v: v[i]?.val ?? 0,
+      current_a: c[i]?.val ?? 0,
+      frequency_hz: hz[i]?.val ?? 0,
+      power_factor: pf[i]?.val ?? 0,
+    }));
+  }, [liveDevice]);
+
   return (
     <>
       <TopologyMap
@@ -117,6 +140,7 @@ export function TopologyContainer({ selectedSubstationId, onSubstationSelect }: 
         health={nodeDetails?.status || (selectedDevice?.status === 'online' ? 'normal' : 'offline')}
         loading={nodeLoading}
         metrics={nodeDetails?.metrics}
+        liveData={drawerLiveData}
       />
       <DeviceCommandPalette 
         devices={devices} 

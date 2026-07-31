@@ -38,26 +38,26 @@
 
 .tabActive {
   color: var(--gs-text-primary);
-  background-color: var(--gs-surface);
+  background-color: var(--gs-surface-card);
   border-color: var(--gs-border);
-  border-bottom-color: var(--gs-surface);
+  border-bottom-color: var(--gs-surface-card);
   border-radius: var(--gs-radius-md) var(--gs-radius-md) 0 0;
   margin-bottom: -2px;
   padding-bottom: calc(var(--gs-space-2) + 2px);
 }
 
 .tabActive:hover {
-  background-color: var(--gs-surface);
+  background-color: var(--gs-surface-card);
 }
 
 .browserWindow {
-  background-color: var(--gs-surface);
+  background-color: var(--gs-surface-card);
   border: 2px solid var(--gs-border);
   border-radius: var(--gs-radius-lg);
   padding: var(--gs-space-4);
   position: relative;
   z-index: 1;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--gs-shadow-lg);
   overflow-y: auto;
   overflow-x: hidden;
   height: 420px; /* Constant height for all views */
@@ -73,7 +73,7 @@
   align-items: center;
   margin-bottom: var(--gs-space-4);
   padding-bottom: var(--gs-space-3);
-  border-bottom: 1px solid var(--gs-border-subtle);
+  border-bottom: 1px solid var(--gs-border);
 }
 
 .windowTitle {
@@ -93,7 +93,7 @@
 
 .squircle {
   background-color: var(--gs-surface-sunken);
-  border: 1px solid var(--gs-border-subtle);
+  border: 1px solid var(--gs-border);
   border-radius: 24px; /* Pronounced rounded squircle corners */
   padding: var(--gs-space-5);
   display: flex;
@@ -109,7 +109,7 @@
   background-color: var(--gs-surface-raised);
   border-color: var(--gs-border);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--gs-shadow-md);
 }
 
 .squircleTitle {
@@ -136,10 +136,14 @@
   transition: background-color var(--gs-duration-fast);
 }
 
-.miniDot.normal { background-color: var(--gs-success, #10b981); }
-.miniDot.warning { background-color: var(--gs-warning, #f59e0b); }
-.miniDot.critical { background-color: var(--gs-destructive, #ef4444); }
-.miniDot.offline { background-color: var(--gs-muted, #6b7280); }
+/* The validated status palette (DESIGN.md §2), not Tailwind's. These four
+   tokens are CVD-checked and reserved; the previous --gs-success/-warning/
+   -destructive/-muted names do not exist, so the hex fallbacks were what
+   actually rendered. */
+.miniDot.normal { background-color: var(--gs-status-normal); }
+.miniDot.warning { background-color: var(--gs-status-warning); }
+.miniDot.critical { background-color: var(--gs-status-critical); }
+.miniDot.offline { background-color: var(--gs-status-offline); }
 
 .grid {
   display: grid;

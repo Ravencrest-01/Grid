@@ -1,5 +1,5 @@
 import { ScrollArea } from '@/components/created/ui';
-import type { LogEntry } from '@/store/telemetry';
+import type { LogEntry } from '@/types/api';
 import { formatDateTime } from '@/lib/format';
 import { Badge } from '@/components/created/ui';
 

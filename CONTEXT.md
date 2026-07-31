@@ -13,7 +13,7 @@ live substation telemetry, ensemble anomaly detection, typed alerts, and a cost 
 layer.
 
 The full specification is `Documentation/GridSight_Documentation.pdf` (22 pages). **The repo has no
-`pdftotext`** — extract it with `pypdf`:
+`pdftotext`** — extract it with `pypdf` (not in `requirements.txt`; `pip install pypdf` first):
 
 ```python
 from pypdf import PdfReader
@@ -47,15 +47,42 @@ Live numbers on the dev database: 6 substations, 120 devices, 4 tariffs, ~180k r
 | `docs/frontend/COMPONENTS.md` | The `imported/` vs `created/` contract, component catalogue |
 | `docs/frontend/STRUCTURE.md` | Frontend file tree, per-module contracts |
 | `docs/frontend/UI_UPGRADE_PLAN.md` | shadcn/Radix work, batches 1–4, bugs found along the way |
+| `docs/frontend/TAILWIND_SWITCH.md` | **the CSS Modules → Tailwind migration** — supersedes `FRONTEND_PLAN.md` §2's "no Tailwind" |
+| `docs/LIVE_DATA_PLAN.md` | **replacing the simulator with real European grid data** — supersedes the spec's §02 synthetic feed |
 
 ---
 
 ## 3. Environment — the non-obvious parts
 
+> **The host is now Windows 11 / PowerShell, not Linux.** Every `.venv/bin/…` path in these docs
+> is `.venv\Scripts\…` here, and `pgrep` / `ss -ltnp` / `pkill` do not exist. See §3a.
+
 - **No Docker, no TimescaleDB, no Redis.** Docker Desktop's WSL integration is off. We use the
   spec's own documented fallbacks throughout.
 - **Postgres 16 on port 5433** (not 5432). Role/db `gridsight`/`gridsight`, password `gridsight`.
-  The database already exists — no sudo needed.
+  The database already exists — no sudo needed. It runs **inside WSL**, forwarded to the Windows
+  side; a separate Windows `postgresql-x64-18` service is also running and is *not* the one we use.
+- **The live database is now Supabase** (Postgres 17.6, `eu-central-1`), reached through the
+  **session pooler** `aws-0-eu-central-1.pooler.supabase.com:5432`. Not `db.<ref>.supabase.co` —
+  that resolves to IPv6 only. Not transaction mode (6543) — `db.py` needs the session-level
+  `timezone=UTC`, and psycopg3's automatic statement preparation is incompatible with it.
+- **The test suite runs against local Postgres, never Supabase.** `tests/conftest.py` selects
+  `LOCAL_DATABASE_URL` before `app.config` is imported and hard-fails on any hosted-looking host —
+  the tests INSERT readings and alerts, and would pollute real history.
+- **Re-run `backend/supabase_rls.sql` after any migration that adds a table.** Tables created by
+  raw SQL arrive with `anon` holding `DELETE`/`TRUNCATE` and RLS off. See `docs/LIVE_DATA_PLAN.md`.
+- **The local WSL Postgres is still needed** (tests), and its Windows-side listener is not
+  permanent. It died mid-session and Postgres binds
+  WSL-localhost only (`listen_addresses` is commented out), so nothing on Windows could reach it.
+  Current workaround: `/tmp/relay.py` inside WSL forwards `0.0.0.0:15433 → 127.0.0.1:5433`, and
+  `.env` points at the WSL IP. Restart it with
+  `wsl -d Ubuntu -u root -e bash -lc "(setsid nohup python3 /tmp/relay.py &)"`, and re-read the IP
+  with `wsl hostname -I` — **it changes when WSL restarts.**
+- **Never address the DB as `localhost`.** Any IPv4-only forward means `localhost` can resolve to
+  `::1` and hang for minutes rather than failing fast. Use the literal address.
+- **Vite is the mirror image: it binds `::1` only.** `http://localhost:5173` works;
+  `http://127.0.0.1:5173` is refused. Scratch scripts that probe the dev server or its `/ws`
+  proxy must use the hostname, or they report a dead feed that is actually fine.
 - **The DB session timezone is `Europe/Berlin`.** `date_trunc()` on a `timestamptz` buckets in the
   *session* zone, so history buckets came out DST-shifted until the pool was pinned to
   `timezone=UTC` in `backend/app/db.py`. **Any new connection path must do the same.**
@@ -63,7 +90,25 @@ Live numbers on the dev database: 6 substations, 120 devices, 4 tariffs, ~180k r
   Magic MCP is *not* available. It is not needed — shadcn, Aceternity and React Bits all publish
   through the shadcn CLI. To add it anyway:
   `claude mcp add magic -- npx -y @21st-dev/magic@latest API_KEY=your_key`
-- Node 22, Python 3.12, venv at `backend/.venv`.
+- Node 22, **Python 3.14** (3.12 is gone — numpy 2.5.1 / scikit-learn 1.9.0 both have cp314
+  wheels, so `requirements.txt` installs clean with no source build), venv at `backend/.venv`.
+
+### 3a. Standing the environment up from scratch
+
+`.venv/`, `node_modules/` and `.env` are all gitignored, so a fresh clone **or a new git worktree**
+has none of them. From the repo root:
+
+```powershell
+cd backend; python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd ..\frontend; npm install
+```
+
+`.env` is optional — every default in `app/config.py` is already the dev value — but write it
+anyway so the IPv4 rule above is recorded next to the URL. Note `.env.example` is **gitignored**
+despite `BACKEND_PLAN.md` calling it committed, so there is no template to copy.
+
+Verified working on this host: 11/11 backend tests, `npm run check` 85 files clean, `/health`
+`db: ok`, and 234 reading frames in 8 s over the WebSocket through the Vite proxy.
 
 ---
 
@@ -89,14 +134,17 @@ FastAPI + **psycopg3 only**. Stack per spec §09 with documented substitutions.
 
 ### Commands (from `backend/`)
 
-```bash
-.venv/bin/python -m app.db init --drop        # apply schema.sql
-.venv/bin/python -m app.seed --force          # 6 substations, 120 devices, 4 tariffs
-.venv/bin/uvicorn app.main:app --port 8000
-.venv/bin/python -m app.simulator --api http://127.0.0.1:8000 \
+```powershell
+.\.venv\Scripts\python.exe -m app.db init --drop   # apply schema.sql
+.\.venv\Scripts\python.exe -m app.seed --force     # 6 substations, 120 devices, 4 tariffs
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
+.\.venv\Scripts\python.exe -m app.simulator --api http://127.0.0.1:8000 `
     --backfill-minutes 30 --interval 5 --duration 600 --fault dev_014:OVERLOAD
-.venv/bin/python -m pytest tests -q           # 11 tests, idempotent
+.\.venv\Scripts\python.exe -m pytest tests -q      # 11 tests, idempotent
 ```
+
+Note `uvicorn` is invoked as `python -m uvicorn`: the bare `uvicorn.exe` shim is on the venv's
+`Scripts`, not the PATH, unless the venv is activated.
 
 Config comes from the repo-root `.env` (`DATABASE_URL` is a **plain libpq URI**, not the
 SQLAlchemy `+psycopg` form). Ingest is guarded by `X-Ingest-Token` (`dev-ingest-token` in dev).
@@ -238,11 +286,15 @@ test the accessibility path.
 ### Gotchas when testing
 
 - **`npm install <anything>` wipes a `--no-save` playwright.** Reinstall it after.
-- **Start servers in their own Bash call.** The `pkill; sleep; nohup … &` compound pattern silently
-  fails to launch.
+- **Start servers in their own call**, backgrounded. The `pkill; sleep; nohup … &` compound pattern
+  silently fails to launch.
 - **The simulator's `--duration` expires.** Charts then legitimately show *No data available* in
-  Live mode — that is correct behaviour, not a regression. Check
-  `pgrep -f app.simulator` and whether the reading count is still growing before investigating.
+  Live mode — that is correct behaviour, not a regression. Check whether a simulator is still
+  running and whether the reading count is still growing before investigating:
+  `Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Select-Object CommandLine`
+- **`WS error: [object Event]` twice in the dev console is benign.** React StrictMode mounts,
+  unmounts and remounts, so the first `WsClient` is closed while still `CONNECTING` — which fires
+  an error event. The feed that matters is the one from the second mount.
 - **The WS protocol is `{action, substation_ids: [...]}` — plural, a list.** Old scratch scripts
   using singular `substation_id` connect fine and then receive nothing but heartbeats, which looks
   exactly like a broken feed.
@@ -284,4 +336,4 @@ update `imported/shadcn/SOURCE.md`.
 - Deviating from the spec is fine when the spec is wrong for the environment — record the deviation
   and the reason in the relevant doc.
 - Stop servers when finished. Kill by port:
-  `ss -ltnp | grep -E ":(5173|8000)" | grep -oE "pid=[0-9]+" | cut -d= -f2 | xargs -r kill -9`
+  `Get-NetTCPConnection -LocalPort 5173,8000 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`

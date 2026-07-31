@@ -56,6 +56,7 @@
   --color-surface-card: var(--gs-surface-card);
   --color-surface-raised: var(--gs-surface-raised);
   --color-surface-sunken: var(--gs-surface-sunken);
+  --color-surface-hover: var(--gs-surface-hover);
 
   --color-status-normal: var(--gs-status-normal);
   --color-status-warning: var(--gs-status-warning);

@@ -22,8 +22,11 @@ TOKEN = {"X-Ingest-Token": settings.ingest_token}
 def test_health_and_seed(client):
     body = client.get("/health").json()
     assert body["db"] == "ok"
-    assert body["counts"]["substations"] == 6
-    assert body["counts"]["devices"] == 120
+    # >= rather than ==: app.seed_live adds live-data reference rows alongside
+    # the simulator's, so these assert "the simulator seed is present", which is
+    # what the test is actually for.
+    assert body["counts"]["substations"] >= 6
+    assert body["counts"]["devices"] >= 120
     assert body["counts"]["tariffs"] == 4
 
 
@@ -93,13 +96,15 @@ def test_readings_rejects_bad_range(client, device):
 
 def test_summary_and_substations(client):
     s = client.get("/api/summary").json()
-    assert s["devices_total"] == 120
-    assert sum(s["nodes_by_health"].values()) == 120
+    assert s["devices_total"] >= 120
+    # The invariant is what matters: every device lands in exactly one health
+    # bucket, whatever the total happens to be.
+    assert sum(s["nodes_by_health"].values()) == s["devices_total"]
     assert s["total_load_kw"] >= 0
 
     subs = client.get("/api/substations").json()
-    assert len(subs) == 6
-    assert sum(x["device_count"] for x in subs) == 120
+    assert len(subs) >= 6
+    assert sum(x["device_count"] for x in subs) == s["devices_total"]
 
     detail = client.get(f"/api/substations/{subs[0]['id']}").json()
     assert len(detail["devices"]) == detail["device_count"]

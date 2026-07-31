@@ -89,6 +89,17 @@ export function App() {
           </Card>
         </div>
       )}
+      <footer className="px-5 py-3 text-xs text-muted-foreground border-t border-border">
+        {/* CC BY 4.0 obliges us to credit the source, so this is a licence
+            requirement rather than a courtesy. See docs/LIVE_DATA_PLAN.md §9. */}
+        Live grid data from{' '}
+        <a href="https://energy-charts.info" target="_blank" rel="noreferrer noopener"
+           className="underline hover:text-foreground">Energy-Charts</a>
+        {' '}(Fraunhofer ISE), licensed{' '}
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer noopener"
+           className="underline hover:text-foreground">CC BY 4.0</a>
+        . Source: Bundesnetzagentur | SMARD.de
+      </footer>
       <Toaster theme={theme} />
     </div>
   )

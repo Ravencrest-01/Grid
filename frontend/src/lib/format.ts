@@ -13,8 +13,16 @@ function num(value: number, digits: number): string {
 }
 
 /** kW below 1000, MW above. Grid loads span four orders of magnitude. */
+/** Rolls kW -> MW -> GW.
+ *
+ *  GW matters now that the feed is national grid data rather than LV meters:
+ *  European demand across six bidding zones reads 130,841.70 MW, which is a
+ *  number nobody parses at a glance. The same figure is 130.84 GW.
+ */
 export function formatPower(kw: number): { value: string; unit: string } {
-  if (Math.abs(kw) >= 1000) return { value: num(kw / 1000, 2), unit: 'MW' }
+  const abs = Math.abs(kw)
+  if (abs >= 1_000_000) return { value: num(kw / 1_000_000, 2), unit: 'GW' }
+  if (abs >= 1000) return { value: num(kw / 1000, 2), unit: 'MW' }
   return { value: num(kw, 1), unit: 'kW' }
 }
 
@@ -27,7 +35,9 @@ export const formatPercent = (pct: number, digits = 1) => `${num(pct, digits)}%`
 export const formatCount = (n: number) => n.toLocaleString(LOCALE)
 
 export function formatEnergy(kwh: number): string {
-  if (Math.abs(kwh) >= 1000) return `${num(kwh / 1000, 2)} MWh`
+  const abs = Math.abs(kwh)
+  if (abs >= 1_000_000) return `${num(kwh / 1_000_000, 2)} GWh`
+  if (abs >= 1000) return `${num(kwh / 1000, 2)} MWh`
   return `${num(kwh, 1)} kWh`
 }
 

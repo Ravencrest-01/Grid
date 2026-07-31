@@ -1,4 +1,6 @@
 import logging
+from datetime import timezone
+
 import numpy as np
 from sklearn.ensemble import IsolationForest
 
@@ -9,43 +11,141 @@ from .health import device_health
 
 log = logging.getLogger(__name__)
 
-MODEL_VERSION = "iforest-v0.1"
+MODEL_VERSION = "iforest-power-v0.2"
 model = None
 
 # In-memory rolling window per device (size 10)
 WINDOWS: dict[int, list[ReadingFrame]] = {}
 
-def init_model():
-    global model
-    query = """
-        SELECT active_power_kw, voltage_v, current_a, frequency_hz, power_factor 
-        FROM reading 
-        WHERE ts >= NOW() - INTERVAL '1 day' 
-        ORDER BY ts DESC 
-        LIMIT 50000
-    """
-    rows = db.query(query)
-    model = IsolationForest(contamination=0.05, random_state=42)
-    if not rows:
-        # Dummy fit if db is empty
-        model.fit(np.zeros((10, 5)))
-        log.warning("No backfill data. Fitted IsolationForest on dummy zeros.")
-    else:
-        data = np.array([[r["active_power_kw"], r["voltage_v"], r["current_a"], r["frequency_hz"], r["power_factor"]] for r in rows])
-        model.fit(data)
-        log.info(f"Fitted IsolationForest on {len(data)} backfill rows.")
+# Per-device shape learned at fit time: {device_id: {"scale": float, "hourly": [24]}}
+PROFILES: dict[int, dict] = {}
 
-def _detector_iforest_batch(metrics_list: list[list[float]]) -> np.ndarray:
-    if model is None or not metrics_list:
-        return np.zeros(len(metrics_list))
-    scores = model.decision_function(np.array(metrics_list))
-    # normalize loosely to [0, 1] where 1 is highly anomalous
-    return (scores < 0).astype(int)  # IsolationForest returns < 0 for anomalies
+FIT_DAYS = 7
+MIN_SAMPLES_PER_DEVICE = 24   # below this a profile is noise, not a shape
+EPS = 1e-6
+
+FEATURE_SQL = f"""
+SELECT device_id,
+       extract(hour FROM ts AT TIME ZONE 'UTC')::int AS hour,
+       active_power_kw
+FROM reading
+WHERE active_power_kw IS NOT NULL
+  AND ts >= now() - INTERVAL '{FIT_DAYS} days'
+ORDER BY device_id, ts
+"""
+
+
+def power_features(power: float, prev: float | None, hour: int, profile: dict) -> list[float]:
+    """Three dimensionless features, from power alone.
+
+    Dimensionless is the whole point: German solar peaks at 54,000,000 kW and
+    geothermal runs at 13,000 kW, so raw power would let one device's normal
+    look like another's catastrophe. Dividing by the device's own median puts
+    every device on the same axis, which is what lets a single forest cover a
+    grid of wildly different scales.
+
+      level  how far from this device's typical output
+      ramp   how fast it moved since the last sample
+      tod    how far from what this device usually does at this hour
+
+    `tod` is the one that earns its keep on real data: solar at 0 kW is normal
+    at midnight and a total outage at noon, and only the hour distinguishes them.
+    """
+    scale = profile["scale"]
+    typical = profile["hourly"][hour]
+    return [
+        power / scale,
+        ((power - prev) / scale) if prev is not None else 0.0,
+        (power - typical) / scale,
+    ]
+
+
+def init_model():
+    """Fit on real history, per-device-normalised.
+
+    Replaces a 5-metric forest that could not score live data at all: real feeds
+    publish power and frequency but never voltage, current or power factor, so
+    every live row had an incomplete vector and the detector abstained on all of
+    them. Power is the one metric both populations share.
+    """
+    global model
+    PROFILES.clear()
+    model = IsolationForest(contamination=0.02, random_state=42)
+
+    by_device: dict[int, list[tuple[int, float]]] = {}
+    for r in db.query(FEATURE_SQL):
+        by_device.setdefault(r["device_id"], []).append((r["hour"], r["active_power_kw"]))
+
+    rows: list[list[float]] = []
+    for device_id, samples in by_device.items():
+        if len(samples) < MIN_SAMPLES_PER_DEVICE:
+            continue
+        powers = np.array([p for _, p in samples], dtype=float)
+        scale = float(np.median(np.abs(powers)))
+        if scale < EPS:
+            continue  # a device that never produced has no shape to learn
+
+        hourly = [0.0] * 24
+        for h in range(24):
+            at_h = powers[[i for i, (hh, _) in enumerate(samples) if hh == h]]
+            hourly[h] = float(np.median(at_h)) if at_h.size else float(np.median(powers))
+
+        profile = {"scale": scale, "hourly": hourly}
+        PROFILES[device_id] = profile
+
+        prev = None
+        for hour, power in samples:
+            rows.append(power_features(power, prev, hour, profile))
+            prev = power
+
+    if not rows:
+        model.fit(np.zeros((10, 3)))
+        log.warning("No history. Fitted IsolationForest on dummy zeros.")
+        return
+    model.fit(np.array(rows))
+    log.info("Fitted %s on %d rows across %d devices.", MODEL_VERSION, len(rows), len(PROFILES))
+
+def _detector_iforest_batch(frames: list[ReadingFrame]) -> np.ndarray:
+    """Score frames whose device has a learned profile.
+
+    A device with no profile — never seen at fit time, or never produced — scores
+    0.0 and is carried by the rules. That is abstention, not a verdict of normal;
+    it is the honest answer when there is no shape to compare against.
+    """
+    out = np.zeros(len(frames))
+    if model is None or not frames:
+        return out
+
+    idx, rows = [], []
+    for i, f in enumerate(frames):
+        power = f.metrics.active_power_kw
+        profile = PROFILES.get(f.device_id)
+        if power is None or profile is None:
+            continue
+        window = WINDOWS.get(f.device_id) or []
+        prev = next(
+            (
+                w.metrics.active_power_kw
+                for w in reversed(window[:-1])
+                if w.metrics.active_power_kw is not None
+            ),
+            None,
+        )
+        idx.append(i)
+        rows.append(power_features(power, prev, f.ts.astimezone(timezone.utc).hour, profile))
+
+    if not rows:
+        return out
+    out[idx] = (model.decision_function(np.array(rows)) < 0).astype(int)
+    return out
+
 
 def _detector_zscore(window: list[ReadingFrame]) -> float:
-    if len(window) < 3:
+    # Frames without a power reading carry no signal for this detector; drop them
+    # rather than substituting a value that would look like a step change.
+    powers = [f.metrics.active_power_kw for f in window if f.metrics.active_power_kw is not None]
+    if len(powers) < 3:
         return 0.0
-    powers = [f.metrics.active_power_kw for f in window]
     alpha = 0.3  # roughly equivalent to 10-period span
     ewma = powers[0]
     ewmvar = 0.0
@@ -63,8 +163,8 @@ def score_batch(frames: list[ReadingFrame], rule_scores: list[float], rated_load
     if not frames:
         return []
 
-    # Update windows and collect metrics
-    metrics_list = []
+    # Update windows, then score. Windows are appended first so the forest's
+    # ramp feature can see the previous sample for this device.
     zscores = []
     for f in frames:
         device_id = f.device_id
@@ -75,12 +175,10 @@ def score_batch(frames: list[ReadingFrame], rule_scores: list[float], rated_load
         if len(window) > 10:
             window.pop(0)
 
-        m = f.metrics
-        metrics_list.append([m.active_power_kw, m.voltage_v, m.current_a, m.frequency_hz, m.power_factor])
         zscores.append(_detector_zscore(window))
 
     # Batch evaluate isolation forest
-    iforest_scores = _detector_iforest_batch(metrics_list)
+    iforest_scores = _detector_iforest_batch(frames)
 
     # 4. Final blend
     results = []

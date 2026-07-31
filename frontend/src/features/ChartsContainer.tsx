@@ -48,44 +48,55 @@ export function ChartsContainer({ substationId }: ChartsContainerProps) {
     const stableTsArray = tsArray.length > 1 ? tsArray.slice(0, -1) : tsArray;
     
     return stableTsArray.map((ref, idx) => {
-      let active_power_kw = 0;
-      let voltage_v = 0;
-      let current_a = 0;
-      let frequency_hz = 0;
-      let power_factor = 0;
-      let count = 0;
+      // Averaging only over devices that actually reported the metric. The old
+      // `?? 0` folded "not measured" into the mean as a real zero, which drags
+      // a whole-zone average toward nothing when most sources never carry the
+      // metric at all.
+      let active_power_kw: number | null = null;
+      let ratedTotal = 0;
+      const sums: Record<string, { total: number; n: number }> = {
+        voltage_v: { total: 0, n: 0 },
+        current_a: { total: 0, n: 0 },
+        frequency_hz: { total: 0, n: 0 },
+        power_factor: { total: 0, n: 0 },
+      };
 
       for (const dev of relevantDevices) {
         const ld = liveDevices[dev.id];
         if (!ld) continue;
-        
-        const ap = ld.activePowerKw.toArray()[idx]?.val || 0;
-        const v = ld.voltageV.toArray()[idx]?.val || 0;
-        const c = ld.currentA.toArray()[idx]?.val || 0;
-        const f = ld.frequencyHz.toArray()[idx]?.val || 0;
-        const pf = ld.powerFactor.toArray()[idx]?.val || 0;
 
-        active_power_kw += ap;
-        voltage_v += v; // sum, then avg
-        current_a += c;
-        frequency_hz += f; // sum, then avg
-        power_factor += pf; // sum, then avg
-        count++;
+        const ap = ld.activePowerKw.toArray()[idx]?.val;
+        if (ap != null) {
+          active_power_kw = (active_power_kw ?? 0) + ap;
+          ratedTotal += dev.rated_load_kw ?? 0;
+        }
+
+        const add = (key: string, v: number | null | undefined) => {
+          if (v == null) return;
+          sums[key].total += v;
+          sums[key].n += 1;
+        };
+        add('voltage_v', ld.voltageV.toArray()[idx]?.val);
+        add('current_a', ld.currentA.toArray()[idx]?.val);
+        add('frequency_hz', ld.frequencyHz.toArray()[idx]?.val);
+        add('power_factor', ld.powerFactor.toArray()[idx]?.val);
       }
 
-      if (count > 0) {
-        voltage_v /= count;
-        frequency_hz /= count;
-        power_factor /= count;
-      }
+      const mean = (key: string) =>
+        sums[key].n > 0 ? sums[key].total / sums[key].n : null;
 
       return {
         ts: ref.ts,
         active_power_kw,
-        voltage_v,
-        current_a,
-        frequency_hz,
-        power_factor
+        voltage_v: mean('voltage_v'),
+        current_a: sums.current_a.n > 0 ? sums.current_a.total : null,
+        frequency_hz: mean('frequency_hz'),
+        power_factor: mean('power_factor'),
+        // Only meaningful where a capacity is actually published.
+        utilisation_pct:
+          active_power_kw != null && ratedTotal > 0
+            ? (100 * active_power_kw) / ratedTotal
+            : null,
       };
     });
   }, [liveDevices, relevantDevices, range]);
@@ -115,13 +126,21 @@ export function ChartsContainer({ substationId }: ChartsContainerProps) {
     )
       .then(res => {
         if (!active) return;
+        const rated = relevantDevices[0].rated_load_kw ?? 0;
         const pts = res.points.map(r => ({
           ts: r.ts,
           active_power_kw: r.active_power_kw,
           voltage_v: r.voltage_v,
           current_a: r.current_a,
           frequency_hz: r.frequency_hz,
-          power_factor: r.power_factor
+          power_factor: r.power_factor,
+          // rated_load_kw is 0 where no capacity is published for the type, and
+          // 0 means unknown, not zero — so claim no utilisation rather than
+          // dividing and reporting a fictitious percentage.
+          utilisation_pct:
+            r.active_power_kw != null && rated > 0
+              ? (100 * r.active_power_kw) / rated
+              : null,
         }));
         setHistoricalData(pts);
         setLoading(false);

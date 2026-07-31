@@ -19,6 +19,7 @@
   --gs-surface-card: #fcfcfb;
   --gs-surface-raised: #ffffff;
   --gs-surface-sunken: #f0efec;
+  --gs-surface-hover: #efeeea;   /* interactive hover on a card */
   --gs-surface-overlay: rgb(11 11 11 / 45%);
 
   /* --- ink --------------------------------------------------------------- */
@@ -142,6 +143,7 @@
     --gs-surface-card: #1a1a19;
     --gs-surface-raised: #232322;
     --gs-surface-sunken: #131312;
+    --gs-surface-hover: #232322;
     --gs-surface-overlay: rgb(0 0 0 / 60%);
 
     --gs-text-primary: #ffffff;
@@ -185,6 +187,7 @@
   --gs-surface-card: #1a1a19;
   --gs-surface-raised: #232322;
   --gs-surface-sunken: #131312;
+  --gs-surface-hover: #232322;
   --gs-surface-overlay: rgb(0 0 0 / 60%);
 
   --gs-text-primary: #ffffff;

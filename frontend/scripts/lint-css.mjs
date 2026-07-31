@@ -37,6 +37,10 @@ function scanDir(dir) {
   for (const file of files) {
     const fullPath = path.join(dir, file);
     if (fs.statSync(fullPath).isDirectory()) {
+      // Vendored source is exempt, as in lint-arch: upstream ships semantic
+      // class hooks (bklit puts `chart-grid` on an <g>) that are not
+      // utilities and will never appear in the compiled CSS.
+      if (fullPath.includes(path.join('components', 'imported'))) continue;
       scanDir(fullPath);
     } else if (fullPath.endsWith('.tsx') || fullPath.endsWith('.ts')) {
       const content = fs.readFileSync(fullPath, 'utf8');

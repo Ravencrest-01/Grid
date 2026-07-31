@@ -5,17 +5,27 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-DeviceType = Literal["residential", "commercial", "industrial"]
+# 'grid' is a zone-level entity (CE frequency, zone Load); 'generation' is one
+# production type in one bidding zone. Must stay in step with the
+# device_device_type_check constraint in schema.sql.
+DeviceType = Literal["residential", "commercial", "industrial", "grid", "generation"]
 DeviceStatus = Literal["online", "offline", "maintenance"]
 NodeHealth = Literal["normal", "warning", "critical", "offline"]
 
 
 class Metrics(BaseModel):
-    active_power_kw: float
-    voltage_v: float
-    current_a: float
-    frequency_hz: float
-    power_factor: float
+    """A metric is None when the source does not publish it.
+
+    Real grid feeds carry power and frequency but never voltage, current or
+    power factor. None means "not measured" and is propagated as such —
+    substituting 0.0 would read as a fault. See docs/LIVE_DATA_PLAN.md §4.
+    """
+
+    active_power_kw: float | None = None
+    voltage_v: float | None = None
+    current_a: float | None = None
+    frequency_hz: float | None = None
+    power_factor: float | None = None
 
 
 class ReadingIn(BaseModel):
@@ -24,12 +34,20 @@ class ReadingIn(BaseModel):
 
     device_id: int
     ts: datetime
-    active_power_kw: float
-    voltage_v: float
-    current_a: float
-    frequency_hz: float
-    power_factor: float
-    energy_kwh: float
+    active_power_kw: float | None = None
+    voltage_v: float | None = None
+    current_a: float | None = None
+    frequency_hz: float | None = None
+    power_factor: float | None = None
+    energy_kwh: float | None = None
+
+
+class PriceIn(BaseModel):
+    """One published day-ahead price for a bidding zone."""
+
+    substation_id: int
+    ts: datetime
+    eur_mwh: float
 
 
 class IngestResult(BaseModel):
@@ -49,14 +67,21 @@ class ReadingFrame(BaseModel):
 
 
 class Bucket(BaseModel):
+    """One aggregated time bucket.
+
+    Nullable for the same reason as Metrics: avg() over a column the source never
+    measures is NULL, not 0. Requiring floats here made /readings return 422 for
+    every live device — the aggregate is honest, only the schema disagreed.
+    """
+
     ts: datetime
-    active_power_kw: float
-    voltage_v: float
-    current_a: float
-    frequency_hz: float
-    power_factor: float
-    peak_power_kw: float
-    energy_kwh: float
+    active_power_kw: float | None = None
+    voltage_v: float | None = None
+    current_a: float | None = None
+    frequency_hz: float | None = None
+    power_factor: float | None = None
+    peak_power_kw: float | None = None
+    energy_kwh: float | None = None
     n: int
 
 

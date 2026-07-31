@@ -26,20 +26,42 @@ CREATE TABLE IF NOT EXISTS device (
 );
 CREATE INDEX IF NOT EXISTS device_substation_idx ON device (substation_id);
 
+-- Live-data entity kinds, alongside the simulator's three meter kinds:
+--   'grid'       zone-level property, not a meter — CE frequency, zone Load
+--   'generation' one production type in one bidding zone — Solar in DE-LU
+ALTER TABLE device DROP CONSTRAINT IF EXISTS device_device_type_check;
+ALTER TABLE device ADD CONSTRAINT device_device_type_check
+    CHECK (device_type IN ('residential', 'commercial', 'industrial', 'grid', 'generation'));
+
 -- Immutable time-series fact. (device_id, ts) is the natural key: one reading per
 -- device per instant, which also makes a retried ingest batch idempotent.
+-- Metric columns are nullable because a real feed does not carry all five.
+-- Public grid data publishes power and frequency; voltage, current and power
+-- factor exist only inside a DSO's own head-end. Writing 0.0 for an absent
+-- metric would trip VOLTAGE_SAG / PF_LOW and poison the anomaly features, so
+-- absent means NULL. See docs/LIVE_DATA_PLAN.md §4.
 CREATE TABLE IF NOT EXISTS reading (
     device_id       int NOT NULL REFERENCES device(id) ON DELETE CASCADE,
     ts              timestamptz NOT NULL,
-    active_power_kw double precision NOT NULL,
-    voltage_v       double precision NOT NULL,
-    current_a       double precision NOT NULL,
-    frequency_hz    double precision NOT NULL,
-    power_factor    double precision NOT NULL,
-    energy_kwh      double precision NOT NULL,
+    active_power_kw double precision,
+    voltage_v       double precision,
+    current_a       double precision,
+    frequency_hz    double precision,
+    power_factor    double precision,
+    energy_kwh      double precision,
     PRIMARY KEY (device_id, ts)
 );
 CREATE INDEX IF NOT EXISTS reading_ts_idx ON reading (ts DESC);
+
+-- CREATE TABLE IF NOT EXISTS leaves an existing table alone, so relax the
+-- constraint explicitly for databases seeded before the live-data switch.
+-- DROP NOT NULL is idempotent.
+ALTER TABLE reading ALTER COLUMN active_power_kw DROP NOT NULL;
+ALTER TABLE reading ALTER COLUMN voltage_v       DROP NOT NULL;
+ALTER TABLE reading ALTER COLUMN current_a       DROP NOT NULL;
+ALTER TABLE reading ALTER COLUMN frequency_hz    DROP NOT NULL;
+ALTER TABLE reading ALTER COLUMN power_factor    DROP NOT NULL;
+ALTER TABLE reading ALTER COLUMN energy_kwh      DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS anomaly_score (
     device_id     int NOT NULL REFERENCES device(id) ON DELETE CASCADE,
@@ -75,20 +97,42 @@ CREATE TABLE IF NOT EXISTS tariff (
     timezone        text NOT NULL DEFAULT 'Europe/Berlin'
 );
 
+-- Real day-ahead spot prices per bidding zone. A tariff row is a fixed rate with
+-- a peak window; this is the actual curve, and it moves — DE-LU spanned
+-- EUR 1.38 to EUR 221.71 within one day. Keyed (substation_id, ts) so a retried
+-- poll is idempotent, same reasoning as reading.
+CREATE TABLE IF NOT EXISTS price (
+    substation_id int NOT NULL REFERENCES substation(id) ON DELETE CASCADE,
+    ts            timestamptz NOT NULL,
+    eur_mwh       double precision NOT NULL,
+    PRIMARY KEY (substation_id, ts)
+);
+CREATE INDEX IF NOT EXISTS price_ts_idx ON price (ts DESC);
+
 CREATE TABLE IF NOT EXISTS cost_record (
     id            serial PRIMARY KEY,
     device_id     int REFERENCES device(id) ON DELETE CASCADE,
     substation_id int REFERENCES substation(id) ON DELETE CASCADE,
-    tariff_id     int NOT NULL REFERENCES tariff(id) ON DELETE CASCADE,
+    -- Nullable: a zone priced on the published day-ahead curve has no tariff.
+    tariff_id     int REFERENCES tariff(id) ON DELETE CASCADE,
     period_start  timestamptz NOT NULL,
     period_end    timestamptz NOT NULL,
     total_kwh     double precision NOT NULL,
-    baseline_cost numeric(12, 4) NOT NULL,
-    shifted_cost  numeric(12, 4) NOT NULL,
-    savings       numeric(12, 4) NOT NULL,
+    -- numeric(12,4) caps at 10^8, which is a household bill. A bidding zone's
+    -- two-day energy is ~2.9e9 kWh and costs hundreds of millions of euros, so
+    -- the old width overflowed on the first real simulation.
+    baseline_cost numeric(20, 4) NOT NULL,
+    shifted_cost  numeric(20, 4) NOT NULL,
+    savings       numeric(20, 4) NOT NULL,
     CHECK (device_id IS NOT NULL OR substation_id IS NOT NULL)
 );
 CREATE INDEX IF NOT EXISTS cost_record_device_idx ON cost_record (device_id, period_start DESC);
+
+-- Widen and relax for databases created before grid-scale pricing. Idempotent.
+ALTER TABLE cost_record ALTER COLUMN baseline_cost TYPE numeric(20, 4);
+ALTER TABLE cost_record ALTER COLUMN shifted_cost  TYPE numeric(20, 4);
+ALTER TABLE cost_record ALTER COLUMN savings       TYPE numeric(20, 4);
+ALTER TABLE cost_record ALTER COLUMN tariff_id     DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS app_user (
     id         serial PRIMARY KEY,

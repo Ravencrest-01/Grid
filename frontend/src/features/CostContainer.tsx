@@ -39,7 +39,7 @@ export function CostContainer({ substationId }: CostContainerProps) {
   useEffect(() => {
     // The API scopes a simulation to a device or a substation and 422s without
     // one, so don't fire a request that cannot succeed — prompt for a scope.
-    if (!selectedTariffId || !substationId) {
+    if (!substationId) {
       setSimulation(null)
       setError(null)
       setLoading(false)
@@ -58,7 +58,7 @@ export function CostContainer({ substationId }: CostContainerProps) {
     
     // Simulate cost API call
     simulateCost({
-      tariff_id: selectedTariffId,
+      tariff_id: selectedTariffId ?? 0,
       substation_id: substationId,
       shift_pct: shiftPct,
       from: fromTime.toISOString(),
@@ -102,7 +102,10 @@ export function CostContainer({ substationId }: CostContainerProps) {
               }))}
             />
           ) : (
-            <div className="text-center text-sm text-muted-foreground p-6 bg-surface-sunken rounded-sm">No tariffs available</div>
+            <div className="text-sm text-muted-foreground px-4 py-3 bg-surface-sunken rounded-sm">
+              Priced on the published day-ahead curve for this zone — no fixed
+              tariff applies.
+            </div>
           )}
           {activeTariff && (
             <div className="flex gap-2 mt-1">
@@ -120,7 +123,7 @@ export function CostContainer({ substationId }: CostContainerProps) {
             max={50}
             step={5}
             onChange={setShiftPct}
-            disabled={!selectedTariffId || loading}
+            disabled={loading}
           />
           <p className="text-xs text-muted-foreground m-0">
             Simulate the financial impact of shifting peak load to off-peak hours.
@@ -144,7 +147,7 @@ export function CostContainer({ substationId }: CostContainerProps) {
         ) : (
           <div className="text-center text-sm text-muted-foreground p-6 bg-surface-sunken rounded-sm">
             {substationId
-              ? 'Select a tariff to see simulation'
+              ? 'No prices published for this zone yet — run the poller with --price-days'
               : 'Select a substation on the topology map to simulate its cost'}
           </div>
         )}

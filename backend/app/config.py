@@ -12,6 +12,15 @@ class Settings(BaseSettings):
     ingest_token: str = "dev-ingest-token"
     cors_origins: str = "http://localhost:5173"
 
+    # Supabase. These reach the REST/Auth API, not Postgres — the database
+    # connection is database_url above, carrying a different credential.
+    # jwks_url is here for a future token-verifying auth layer; nothing reads
+    # it yet, and the backend still ships unauthenticated by design.
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""
+    supabase_secret_key: str = ""
+    supabase_jwks_url: str = ""
+
     # Anomaly engine (batch 4)
     anomaly_threshold: float = 0.6
     alert_cooldown_s: int = 300

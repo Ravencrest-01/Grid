@@ -15,11 +15,18 @@ SCHEMA_SQL = Path(__file__).resolve().parent.parent / "schema.sql"
 
 # timezone=UTC is not cosmetic: date_trunc() on a timestamptz buckets in the *session*
 # zone, so a Europe/Berlin connection would produce DST-shifted hourly buckets.
+#
+# check= tests a connection before handing it out and transparently replaces a
+# dead one. Without it a connection broken while idle — the server restarting, a
+# tunnel dropping, an idle timeout — is served to the next request and surfaces
+# as a 500 that persists until the process is restarted. That matters more now
+# that the live poller keeps the API up for hours at a time.
 pool = ConnectionPool(
     settings.database_url,
     min_size=1,
     max_size=10,
     open=False,
+    check=ConnectionPool.check_connection,
     kwargs={"options": "-c timezone=UTC"},
 )
 

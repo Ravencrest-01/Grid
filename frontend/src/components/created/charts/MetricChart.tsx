@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { AreaChart, Area } from '@/components/charts/area-chart';
-import { Grid } from '@/components/charts/grid';
-import { XAxis } from '@/components/charts/x-axis';
-import { ChartTooltip, TooltipContent } from '@/components/charts/tooltip';
+import { AreaChart, Area } from '@/components/imported/bklit/area-chart';
+import { Grid } from '@/components/imported/bklit/grid';
+import { XAxis } from '@/components/imported/bklit/x-axis';
+import { ChartTooltip, TooltipContent } from '@/components/imported/bklit/tooltip';
 import { curveBasis } from '@visx/curve';
 import { useReducedMotion } from '@/lib/motion';
 import { formatTime } from '@/lib/format';

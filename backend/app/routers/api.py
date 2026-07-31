@@ -12,7 +12,7 @@ from .. import db
 from ..config import settings
 from ..schemas import (
     Alert, AnomalyScore, CostSimulation, Device, IngestResult, ReadingFrame, 
-    ReadingIn, ReadingSeries, Substation, SubstationDetail, Summary, Tariff,
+    PriceIn, ReadingIn, ReadingSeries, Substation, SubstationDetail, Summary, Tariff,
 )
 from ..services import alerts, cost, health, ingest as ingest_svc, readings as readings_svc
 
@@ -20,12 +20,19 @@ router = APIRouter(prefix="/api")
 
 # Latest reading per device, one index lookup per device rather than a table scan.
 LATEST_PER_DEVICE = """
-SELECT d.id, d.substation_id, d.status, d.rated_load_kw, r.active_power_kw, r.ts
+SELECT d.id, d.substation_id, d.status, d.rated_load_kw, d.device_type,
+       r.active_power_kw, r.ts
 FROM device d
 LEFT JOIN LATERAL (
     SELECT active_power_kw, ts FROM reading WHERE device_id = d.id ORDER BY ts DESC LIMIT 1
 ) r ON true
 """
+
+# Generation is supply, not demand. Summing every device's power adds a zone's
+# output to its consumption and reports the total as "load" — measured at 283 GW
+# across six zones, roughly double the truth. It also inflated every substation's
+# load_pct, which feeds substation_health, so the topology colours were wrong too.
+DEMAND_ONLY = "device_type <> 'generation'"
 
 OPEN_ALERTS_BY_SUBSTATION = """
 SELECT d.substation_id,
@@ -35,6 +42,19 @@ FROM alert a JOIN device d ON d.id = a.device_id
 WHERE a.status <> 'resolved'
 GROUP BY 1
 """
+
+
+def _as_utc(dt: datetime | None) -> datetime | None:
+    """Treat a naive query timestamp as UTC.
+
+    Timestamps are timezone-aware UTC everywhere in this app, but a client may
+    still send `2026-07-29T20:17:17` with no offset. Comparing that against an
+    aware default raises TypeError and surfaces as a 500 — a bad request should
+    never look like a server fault.
+    """
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
 
 
 def _open_alerts_by_device() -> dict[int, dict]:
@@ -60,6 +80,31 @@ def ingest(readings: list[ReadingIn], x_ingest_token: str = Header(default="")) 
     return ingest_svc.ingest(readings)
 
 
+@router.post("/prices", response_model=IngestResult)
+def ingest_prices(prices: list[PriceIn], x_ingest_token: str = Header(default="")) -> IngestResult:
+    """Day-ahead spot curve, posted by the poller.
+
+    Same shared-secret gate and same idempotency as /ingest: the poller re-fetches
+    overlapping windows, so a repeated price is a no-op rather than a duplicate.
+    """
+    if x_ingest_token != settings.ingest_token:
+        raise HTTPException(401, "bad ingest token")
+    if not prices:
+        return IngestResult(accepted=0, clamped=0, rejected=0)
+    if len(prices) > 5000:
+        raise HTTPException(413, "batch too large (max 5000)")
+
+    known = {r["id"] for r in db.query("SELECT id FROM substation")}
+    rows = [(p.substation_id, p.ts, p.eur_mwh) for p in prices if p.substation_id in known]
+    if rows:
+        db.execute_many(
+            "INSERT INTO price (substation_id, ts, eur_mwh) VALUES (%s, %s, %s) "
+            "ON CONFLICT (substation_id, ts) DO UPDATE SET eur_mwh = EXCLUDED.eur_mwh",
+            rows,
+        )
+    return IngestResult(accepted=len(rows), clamped=0, rejected=len(prices) - len(rows))
+
+
 # ---------------------------------------------------------------------------- reads
 
 @router.get("/summary", response_model=Summary)
@@ -78,8 +123,10 @@ def summary() -> Summary:
 
     peak = db.query_one(
         "SELECT coalesce(max(total), 0) AS peak FROM ("
-        "  SELECT sum(active_power_kw) AS total FROM reading"
-        "  WHERE ts >= date_trunc('day', now()) GROUP BY ts) x"
+        "  SELECT sum(r.active_power_kw) AS total FROM reading r"
+        "  JOIN device d ON d.id = r.device_id"
+        f" WHERE r.ts >= date_trunc('day', now()) AND d.{DEMAND_ONLY}"
+        "  GROUP BY r.ts) x"
     )
     counts = db.query_one(
         "SELECT (SELECT count(*) FROM substation) AS substations, "
@@ -87,7 +134,14 @@ def summary() -> Summary:
     )
 
     return Summary(
-        total_load_kw=round(sum(d["active_power_kw"] or 0.0 for d in devices), 2),
+        total_load_kw=round(
+            sum(
+                d["active_power_kw"] or 0.0
+                for d in devices
+                if d["device_type"] != "generation"
+            ),
+            2,
+        ),
         peak_load_kw_today=round(peak["peak"], 2),
         active_alerts=counts["active_alerts"],
         devices_total=len(devices),
@@ -120,7 +174,10 @@ def _substation_rollup(substation_id: int | None = None) -> list[Substation]:
     SELECT s.id, s.name, s.region, s.capacity_kw, s.lat, s.lng,
            count(l.id)                                       AS device_count,
            count(*) FILTER (WHERE l.status = 'online')        AS online_count,
-           coalesce(sum(l.active_power_kw), 0)                AS load_kw,
+           coalesce(sum(l.active_power_kw) FILTER (
+               WHERE l.device_type <> 'generation'), 0)      AS load_kw,
+           coalesce(sum(l.active_power_kw) FILTER (
+               WHERE l.device_type = 'generation'), 0)       AS generation_kw,
            coalesce(max(a.open_alerts), 0)                    AS open_alerts,
            coalesce(max(a.critical_alerts), 0)                AS critical_alerts
     FROM substation s
@@ -131,7 +188,13 @@ def _substation_rollup(substation_id: int | None = None) -> list[Substation]:
     """
     out = []
     for r in db.query(sql, (substation_id, substation_id)):
-        load_pct = 100.0 * r["load_kw"] / r["capacity_kw"] if r["capacity_kw"] else 0.0
+        # capacity_kw means different things either side of the live-data switch:
+        # for a simulator substation it is connected meter load, for a bidding
+        # zone it is installed generation. Colour the node by whichever figure
+        # that capacity actually rates — otherwise a zone shows demand measured
+        # against a generation fleet, which is not a utilisation at all.
+        utilised = r["generation_kw"] if r["generation_kw"] else r["load_kw"]
+        load_pct = 100.0 * utilised / r["capacity_kw"] if r["capacity_kw"] else 0.0
         out.append(
             Substation(
                 **{k: r[k] for k in
@@ -175,8 +238,8 @@ def device_readings(
     to: datetime | None = None,
     bucket: Literal["auto", "raw", "minute", "hour"] = "auto",
 ) -> ReadingSeries:
-    to = to or datetime.now(timezone.utc)
-    frm = frm or to - timedelta(hours=1)
+    to = _as_utc(to) or datetime.now(timezone.utc)
+    frm = _as_utc(frm) or to - timedelta(hours=1)
     if frm >= to:
         raise HTTPException(422, "`from` must be before `to`")
     if not db.query_one("SELECT 1 FROM device WHERE id = %s", (device_id,)):
@@ -193,8 +256,8 @@ def get_anomalies(
     frm: datetime | None = Query(default=None, alias="from"),
     to: datetime | None = None
 ) -> list[AnomalyScore]:
-    to = to or datetime.now(timezone.utc)
-    frm = frm or to - timedelta(hours=24)
+    to = _as_utc(to) or datetime.now(timezone.utc)
+    frm = _as_utc(frm) or to - timedelta(hours=24)
     sql = "SELECT * FROM anomaly_score WHERE ts >= %s AND ts <= %s"
     params = [frm, to]
     if device_id:
@@ -256,15 +319,15 @@ def get_tariffs(region: str | None = None) -> list[Tariff]:
 
 @router.post("/cost/simulate", response_model=CostSimulation)
 def simulate_cost(
-    tariff_id: int,
+    tariff_id: int = 0,
     device_id: int | None = None,
     substation_id: int | None = None,
     shift_pct: float = Query(0.0, ge=0.0, le=1.0),
     frm: datetime | None = Query(default=None, alias="from"),
     to: datetime | None = None
 ) -> CostSimulation:
-    to = to or datetime.now(timezone.utc)
-    frm = frm or to - timedelta(days=7)
+    to = _as_utc(to) or datetime.now(timezone.utc)
+    frm = _as_utc(frm) or to - timedelta(days=7)
     if frm >= to:
         raise HTTPException(422, "`from` must be before `to`")
     if not device_id and not substation_id:

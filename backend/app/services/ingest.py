@@ -10,10 +10,18 @@ from .. import db
 from ..schemas import IngestResult, Metrics, ReadingFrame, ReadingIn
 from . import hub, anomaly, alerts
 
-# Physically possible envelope for a 230 V LV meter. Values outside this are the
-# sensor lying, not the grid misbehaving, so we clamp rather than drop the reading.
+# Physically possible envelope. Values outside this are the sensor lying, not the
+# grid misbehaving, so we clamp rather than drop the reading.
+#
+# active_power_kw carries two populations now: a 230 V LV meter (tens of kW) and
+# a national generation total. Measured on real data, DE zone Load peaks at
+# 62,723,000 kW — 6,272x the old 10 MW ceiling, which would have silently
+# flattened every live reading to 10 MW and reported 100% clamped.
+# The ceiling is therefore grid-scale, comfortably above any single European
+# bidding zone. The cost is honest: it no longer catches an implausible
+# household reading. Split it per device_type if meter-level data ever returns.
 CLAMPS: dict[str, tuple[float, float]] = {
-    "active_power_kw": (0.0, 10_000.0),
+    "active_power_kw": (0.0, 500_000_000.0),
     "voltage_v": (0.0, 500.0),
     "current_a": (0.0, 5_000.0),
     "frequency_hz": (40.0, 60.0),
@@ -47,6 +55,8 @@ def _clamp(r: ReadingIn) -> bool:
     touched = False
     for field, (lo, hi) in CLAMPS.items():
         v = getattr(r, field)
+        if v is None:
+            continue  # not measured — nothing to pull into range
         c = min(max(v, lo), hi)
         if c != v:
             setattr(r, field, c)
@@ -57,12 +67,12 @@ def _clamp(r: ReadingIn) -> bool:
 def ingest(readings: list[ReadingIn]) -> IngestResult:
     now = datetime.now(timezone.utc)
     known = {
-        row["id"]: (row["substation_id"], row["rated_load_kw"], row["status"])
+        row["id"]: (row["substation_id"], row["rated_load_kw"], row["status"], row["device_type"])
         for row in db.query(
-            "SELECT id, substation_id, rated_load_kw, status FROM device WHERE id = ANY(%s)", ([r.device_id for r in readings],)
+            "SELECT id, substation_id, rated_load_kw, status, device_type FROM device WHERE id = ANY(%s)", ([r.device_id for r in readings],)
         )
     }
-    for device_id, (substation_id, _, _) in known.items():
+    for device_id, (substation_id, _, _, _) in known.items():
         DEVICE_SUBSTATION_CACHE[device_id] = substation_id
 
     rows, frames, clamped, rejected = [], [], 0, 0
@@ -97,12 +107,14 @@ def ingest(readings: list[ReadingIn]) -> IngestResult:
         rule_scores = []
         rated_loads = []
         device_statuses = []
+        device_types = []
         alert_rows = []
         for f in frames:
-            substation_id, rated_load_kw, status = known[f.device_id]
+            substation_id, rated_load_kw, status, device_type = known[f.device_id]
+            device_types.append(device_type)
             rated_loads.append(rated_load_kw)
             device_statuses.append(status)
-            rule_score, new_alerts = alerts.evaluate(f, rated_load_kw)
+            rule_score, new_alerts = alerts.evaluate(f, rated_load_kw, device_type)
             rule_scores.append(rule_score)
             alert_rows.extend(new_alerts)
             
@@ -114,17 +126,33 @@ def ingest(readings: list[ReadingIn]) -> IngestResult:
         # Batch score anomalies
         anomaly_results = anomaly.score_batch(frames, rule_scores, rated_loads, device_statuses)
         anomaly_rows = []
-        for f, (final_score, is_anomaly) in zip(frames, anomaly_results):
-            anomaly_rows.append((f.device_id, f.ts, final_score, anomaly.MODEL_VERSION, is_anomaly))
+        for i, (f, (final_score, is_anomaly)) in enumerate(zip(frames, anomaly_results)):
+            # A 'grid' entity carries one metric, so both statistical detectors
+            # abstain and the score is 0.0 for every row by construction —
+            # measured over 1126 real samples: 0 flagged, max score 0.0.
+            # Persisting that is one table row per reading of pure noise, 43% of
+            # this feed's storage. The score still rides the live frame; it is
+            # only the history we skip.
+            if device_types[i] != "grid":
+                anomaly_rows.append((f.device_id, f.ts, final_score, anomaly.MODEL_VERSION, is_anomaly))
             substation_id = known[f.device_id][0]
             hub.broadcast(f, substation_id)
             
         # M4: Sweep flatlines
         batch_max_ts = max((f.ts for f in frames), default=now)
-        flatline_alerts = alerts.sweep_flatlines(LATEST, batch_max_ts)
+        # Only sweep devices this batch could have covered: everything in the
+        # substations it touched. A per-zone batch must not judge other zones.
+        batch_substations = {known[f.device_id][0] for f in frames}
+        scope = {
+            device_id
+            for device_id, sub in DEVICE_SUBSTATION_CACHE.items()
+            if sub in batch_substations
+        }
+        flatline_alerts = alerts.sweep_flatlines(LATEST, batch_max_ts, scope)
         alert_rows.extend(flatline_alerts)
 
         # Broadcast all new alerts
+        live_alerts = []
         for alert_row in alert_rows:
             # alert_row: (device_id, alert_type, severity, msg, now, 'open')
             device_id = alert_row[0]
@@ -132,9 +160,19 @@ def ingest(readings: list[ReadingIn]) -> IngestResult:
             if substation_id is None:
                 # Fallback to DB if missing from cache
                 row = db.query_one("SELECT substation_id FROM device WHERE id = %s", (device_id,))
-                substation_id = row["substation_id"] if row else 0
+                if row is None:
+                    # The device is gone. sweep_flatlines walks LATEST, which
+                    # outlives a delete, so without this a removed device raises
+                    # an alert whose INSERT violates the foreign key and wedges
+                    # every subsequent ingest until the process restarts.
+                    LATEST.pop(device_id, None)
+                    DEVICE_SUBSTATION_CACHE.pop(device_id, None)
+                    continue
+                substation_id = row["substation_id"]
                 DEVICE_SUBSTATION_CACHE[device_id] = substation_id
+            live_alerts.append(alert_row)
             hub.broadcast_alert(alert_row, substation_id)
+        alert_rows = live_alerts
 
         # Write path
         db.execute_many(INSERT_SQL, rows)          

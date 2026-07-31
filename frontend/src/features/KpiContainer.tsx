@@ -18,9 +18,10 @@ export function KpiContainer() {
     let total = 0;
     for (const device of Object.values(devices)) {
       const arr = device.activePowerKw.toArray();
-      if (arr.length > 0) {
-        total += arr[arr.length - 1].val;
-      }
+      // A device whose newest sample carries no power contributes nothing —
+      // adding 0 would be the same arithmetic but would claim it measured zero.
+      const latest = arr.length > 0 ? arr[arr.length - 1].val : null;
+      if (latest != null) total += latest;
     }
     return total;
   }, [devices]);
@@ -44,6 +45,7 @@ export function KpiContainer() {
 
   return (
     <KpiStrip
+      asOf={summary?.as_of ?? null}
       totalLoadKw={totalLoad}
       peakLoadKwToday={summary?.peak_load_kw_today ?? 0}
       devicesOnline={summary?.devices_online ?? 0}

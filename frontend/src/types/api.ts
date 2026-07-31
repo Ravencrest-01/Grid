@@ -21,12 +21,19 @@ export type AlertType =
   | 'FLATLINE'
 export type BucketSize = 'raw' | 'minute' | 'hour'
 
+/** Mirrors backend/app/schemas.py:Metrics.
+ *
+ *  Every metric is nullable: a metric is null when the source does not measure
+ *  it. Real grid feeds publish power and frequency but never voltage, current
+ *  or power factor — see docs/LIVE_DATA_PLAN.md §4. Treating a missing metric
+ *  as 0 would draw a flat line through charts as though it were measured.
+ */
 export interface Metrics {
-  active_power_kw: number
-  voltage_v: number
-  current_a: number
-  frequency_hz: number
-  power_factor: number
+  active_power_kw: number | null
+  voltage_v: number | null
+  current_a: number | null
+  frequency_hz: number | null
+  power_factor: number | null
 }
 
 /** The doc §12 payload. Identical over REST and WebSocket. */
@@ -40,11 +47,11 @@ export interface ReadingFrame {
 
 export interface Bucket {
   ts: string
-  active_power_kw: number
-  voltage_v: number
-  current_a: number
-  frequency_hz: number
-  power_factor: number
+  active_power_kw: number | null
+  voltage_v: number | null
+  current_a: number | null
+  frequency_hz: number | null
+  power_factor: number | null
   peak_power_kw: number
   energy_kwh: number
   n: number
@@ -168,3 +175,13 @@ export type TelemetryMessage =
       }
     }
   | { type: 'heartbeat'; data: { ts: string } }
+
+/** A device log line. Lives here rather than in the store because components
+ *  type against this file; importing it from @/store made DeviceLogs look like
+ *  a data-access violation even though the import is type-only. */
+export interface LogEntry {
+  id: number;
+  ts: string;
+  deviceId: number;
+  message: string;
+}
