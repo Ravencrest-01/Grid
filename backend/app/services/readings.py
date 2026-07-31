@@ -16,6 +16,7 @@ SELECT date_trunc('{unit}', ts)  AS ts,
        avg(frequency_hz)         AS frequency_hz,
        avg(power_factor)         AS power_factor,
        max(active_power_kw)      AS peak_power_kw,
+       COALESCE(max(energy_kwh) - lag(max(energy_kwh)) OVER (ORDER BY date_trunc('{unit}', ts)), max(energy_kwh) - min(energy_kwh)) AS energy_kwh,
        count(*)                  AS n
 FROM reading
 WHERE device_id = %s AND ts >= %s AND ts < %s
@@ -24,7 +25,7 @@ GROUP BY 1 ORDER BY 1
 
 RAW_SQL = """
 SELECT ts, active_power_kw, voltage_v, current_a, frequency_hz, power_factor,
-       active_power_kw AS peak_power_kw, 1 AS n
+       active_power_kw AS peak_power_kw, 0.0 AS energy_kwh, 1 AS n
 FROM reading
 WHERE device_id = %s AND ts >= %s AND ts < %s
 ORDER BY ts

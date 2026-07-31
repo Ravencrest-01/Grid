@@ -14,6 +14,11 @@ from .services import hub
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.pool.open()
+    
+    # Initialize ML models for Batch 4
+    from .services import anomaly
+    anomaly.init_model()
+
     heartbeat_task = asyncio.create_task(hub.heartbeat_loop())
     yield
     heartbeat_task.cancel()

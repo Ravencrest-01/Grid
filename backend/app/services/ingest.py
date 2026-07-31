@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from .. import db
 from ..schemas import IngestResult, Metrics, ReadingFrame, ReadingIn
-from . import hub
+from . import hub, anomaly, alerts
 
 # Physically possible envelope for a 230 V LV meter. Values outside this are the
 # sensor lying, not the grid misbehaving, so we clamp rather than drop the reading.
@@ -26,12 +26,19 @@ MAX_CLOCK_SKEW = timedelta(minutes=5)
 # ponytail: latest-value cache is a plain dict, correct for exactly one API process.
 # Doc §02 puts this in Redis — swap to a Redis hash when the API scales past one instance.
 LATEST: dict[int, ReadingFrame] = {}
+DEVICE_SUBSTATION_CACHE: dict[int, int] = {}
 
 INSERT_SQL = """
 INSERT INTO reading (device_id, ts, active_power_kw, voltage_v, current_a,
                      frequency_hz, power_factor, energy_kwh)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (device_id, ts) DO NOTHING
+"""
+
+ANOMALY_INSERT_SQL = """
+INSERT INTO anomaly_score (device_id, ts, score, model_version, is_anomaly)
+VALUES (%s, %s, %s, %s, %s)
+ON CONFLICT (device_id, ts) DO UPDATE SET score=EXCLUDED.score
 """
 
 
@@ -50,11 +57,13 @@ def _clamp(r: ReadingIn) -> bool:
 def ingest(readings: list[ReadingIn]) -> IngestResult:
     now = datetime.now(timezone.utc)
     known = {
-        row["id"]: row["substation_id"]
+        row["id"]: (row["substation_id"], row["rated_load_kw"], row["status"])
         for row in db.query(
-            "SELECT id, substation_id FROM device WHERE id = ANY(%s)", ([r.device_id for r in readings],)
+            "SELECT id, substation_id, rated_load_kw, status FROM device WHERE id = ANY(%s)", ([r.device_id for r in readings],)
         )
     }
+    for device_id, (substation_id, _, _) in known.items():
+        DEVICE_SUBSTATION_CACHE[device_id] = substation_id
 
     rows, frames, clamped, rejected = [], [], 0, 0
     for r in readings:
@@ -84,12 +93,56 @@ def ingest(readings: list[ReadingIn]) -> IngestResult:
         )
 
     if rows:
-        db.execute_many(INSERT_SQL, rows)          # write path
-        for f in frames:                            # live path
+        # Pre-evaluate rules to get rule_scores
+        rule_scores = []
+        rated_loads = []
+        device_statuses = []
+        alert_rows = []
+        for f in frames:
+            substation_id, rated_load_kw, status = known[f.device_id]
+            rated_loads.append(rated_load_kw)
+            device_statuses.append(status)
+            rule_score, new_alerts = alerts.evaluate(f, rated_load_kw)
+            rule_scores.append(rule_score)
+            alert_rows.extend(new_alerts)
+            
+            # live path
             prev = LATEST.get(f.device_id)
             if prev is None or f.ts >= prev.ts:
                 LATEST[f.device_id] = f
-            hub.broadcast(f, known[f.device_id])
+
+        # Batch score anomalies
+        anomaly_results = anomaly.score_batch(frames, rule_scores, rated_loads, device_statuses)
+        anomaly_rows = []
+        for f, (final_score, is_anomaly) in zip(frames, anomaly_results):
+            anomaly_rows.append((f.device_id, f.ts, final_score, anomaly.MODEL_VERSION, is_anomaly))
+            substation_id = known[f.device_id][0]
+            hub.broadcast(f, substation_id)
+            
+        # M4: Sweep flatlines
+        batch_max_ts = max((f.ts for f in frames), default=now)
+        flatline_alerts = alerts.sweep_flatlines(LATEST, batch_max_ts)
+        alert_rows.extend(flatline_alerts)
+
+        # Broadcast all new alerts
+        for alert_row in alert_rows:
+            # alert_row: (device_id, alert_type, severity, msg, now, 'open')
+            device_id = alert_row[0]
+            substation_id = DEVICE_SUBSTATION_CACHE.get(device_id)
+            if substation_id is None:
+                # Fallback to DB if missing from cache
+                row = db.query_one("SELECT substation_id FROM device WHERE id = %s", (device_id,))
+                substation_id = row["substation_id"] if row else 0
+                DEVICE_SUBSTATION_CACHE[device_id] = substation_id
+            hub.broadcast_alert(alert_row, substation_id)
+
+        # Write path
+        db.execute_many(INSERT_SQL, rows)          
+        if anomaly_rows:
+            db.execute_many(ANOMALY_INSERT_SQL, anomaly_rows)
+        if alert_rows:
+            alert_sql = "INSERT INTO alert (device_id, alert_type, severity, message, triggered_at, status) VALUES (%s, %s, %s, %s, %s, %s)"
+            db.execute_many(alert_sql, alert_rows)
 
     # batch 3 hands `frames` to services.hub; batch 4 scores them first.
     return IngestResult(accepted=len(rows), clamped=clamped, rejected=rejected)

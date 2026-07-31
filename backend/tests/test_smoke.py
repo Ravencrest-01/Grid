@@ -15,17 +15,6 @@ from app.services.readings import bucket_for
 TOKEN = {"X-Ingest-Token": settings.ingest_token}
 
 
-@pytest.fixture(scope="session")
-def client():
-    with TestClient(app) as c:
-        yield c
-
-
-@pytest.fixture(scope="session")
-def device(client):
-    devices = client.get("/api/devices").json()
-    assert devices, "database not seeded — run `python -m app.seed`"
-    return devices[0]
 
 
 # --- batch 1: schema + seed --------------------------------------------------
@@ -127,7 +116,7 @@ def test_devices_filter(client, device):
 
 def test_websocket_routing(client, device):
     with client.websocket_connect("/ws/telemetry") as websocket:
-        websocket.send_json({"action": "subscribe", "substation_id": device["substation_id"]})
+        websocket.send_json({"action": "subscribe", "substation_ids": [device["substation_id"]]})
         
         ts = datetime.now(timezone.utc).replace(microsecond=0)
         client.post("/api/ingest", headers=TOKEN, json=[
@@ -139,3 +128,52 @@ def test_websocket_routing(client, device):
         data = websocket.receive_json()
         assert data["type"] == "reading"
         assert data["data"]["device_id"] == device["id"]
+
+
+# --- batch 4: anomaly engine -------------------------------------------------
+
+def test_anomaly_and_alerts(client, device):
+    from app.services.alerts import COOLDOWN
+    from app import db
+    COOLDOWN.clear()
+    db.execute("DELETE FROM alert WHERE device_id = %s", (device["id"],))
+
+    # Simulate an overload
+    ts1 = datetime.now(timezone.utc).replace(microsecond=0)
+    overload_kw = device["rated_load_kw"] * 1.3  # 130% load
+    
+    # Ingest the anomalous reading
+    client.post("/api/ingest", headers=TOKEN, json=[
+        {"device_id": device["id"], "ts": ts1.isoformat(), "active_power_kw": overload_kw,
+         "voltage_v": 230.0, "current_a": 55.0, "frequency_hz": 50.0,
+         "power_factor": 0.9, "energy_kwh": 5.0}
+    ])
+    
+    # Check if anomaly was scored and alert raised
+    anomalies = client.get(f"/api/anomalies?device_id={device['id']}").json()
+    assert len(anomalies) >= 1
+
+    alerts = client.get("/api/alerts?severity=critical").json()
+    device_alerts = [a for a in alerts if a["device_id"] == device["id"] and a["alert_type"] == "OVERLOAD"]
+    assert len(device_alerts) == 1
+    alert_id = device_alerts[0]["id"]
+
+    # Ingest a second reading within cooldown (1 minute later)
+    ts2 = ts1 + timedelta(minutes=1)
+    client.post("/api/ingest", headers=TOKEN, json=[
+        {"device_id": device["id"], "ts": ts2.isoformat(), "active_power_kw": overload_kw,
+         "voltage_v": 230.0, "current_a": 55.0, "frequency_hz": 50.0,
+         "power_factor": 0.9, "energy_kwh": 6.0}
+    ])
+    
+    # Check that no new alert was raised (cooldown working)
+    alerts2 = client.get("/api/alerts?severity=critical").json()
+    device_alerts2 = [a for a in alerts2 if a["device_id"] == device["id"] and a["alert_type"] == "OVERLOAD"]
+    assert len(device_alerts2) == 1
+    assert device_alerts2[0]["id"] == alert_id
+
+    # Resolve the alert
+    res = client.post(f"/api/alerts/{alert_id}/resolve")
+    assert res.status_code == 200
+    alerts3 = client.get("/api/alerts?status=resolved").json()
+    assert any(a["id"] == alert_id for a in alerts3)

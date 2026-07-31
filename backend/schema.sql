@@ -71,17 +71,22 @@ CREATE TABLE IF NOT EXISTS tariff (
     peak_start      time NOT NULL,
     peak_end        time NOT NULL,
     peak_multiplier numeric(5, 3) NOT NULL,
-    currency        text NOT NULL DEFAULT 'EUR'
+    currency        text NOT NULL DEFAULT 'EUR',
+    timezone        text NOT NULL DEFAULT 'Europe/Berlin'
 );
 
 CREATE TABLE IF NOT EXISTS cost_record (
     id            serial PRIMARY KEY,
-    device_id     int NOT NULL REFERENCES device(id) ON DELETE CASCADE,
+    device_id     int REFERENCES device(id) ON DELETE CASCADE,
+    substation_id int REFERENCES substation(id) ON DELETE CASCADE,
     tariff_id     int NOT NULL REFERENCES tariff(id) ON DELETE CASCADE,
     period_start  timestamptz NOT NULL,
     period_end    timestamptz NOT NULL,
-    energy_kwh    double precision NOT NULL,
-    computed_cost numeric(12, 4) NOT NULL
+    total_kwh     double precision NOT NULL,
+    baseline_cost numeric(12, 4) NOT NULL,
+    shifted_cost  numeric(12, 4) NOT NULL,
+    savings       numeric(12, 4) NOT NULL,
+    CHECK (device_id IS NOT NULL OR substation_id IS NOT NULL)
 );
 CREATE INDEX IF NOT EXISTS cost_record_device_idx ON cost_record (device_id, period_start DESC);
 

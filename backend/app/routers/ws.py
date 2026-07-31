@@ -1,9 +1,10 @@
 import asyncio
+import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from pydantic import ValidationError
 
 from ..services import hub
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 
 @router.websocket("/ws/telemetry")
@@ -12,18 +13,15 @@ async def ws_telemetry(websocket: WebSocket):
     client = await hub.register(websocket)
 
     async def send_frames():
-        while True:
-            try:
-                frame = await client.queue.get()
-                # Use model_dump(mode="json") to properly serialize datetimes
-                await websocket.send_json({
-                    "type": "reading",
-                    "data": frame.model_dump(mode="json")
-                })
-            except asyncio.CancelledError:
-                break
-            except Exception:
-                break
+        try:
+            while True:
+                msg = await client.queue.get()
+                await websocket.send_json(msg)
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:
+            log.error(f"WebSocket sender error: {e}")
+            await websocket.close()
 
     sender_task = asyncio.create_task(send_frames())
 
@@ -31,12 +29,12 @@ async def ws_telemetry(websocket: WebSocket):
         while True:
             data = await websocket.receive_json()
             action = data.get("action")
-            substation_id = data.get("substation_id")
+            substation_ids = data.get("substation_ids")
 
-            if action == "subscribe" and isinstance(substation_id, int):
-                hub.subscribe(websocket, substation_id)
-            elif action == "unsubscribe" and isinstance(substation_id, int):
-                hub.unsubscribe(websocket, substation_id)
+            if action == "subscribe" and isinstance(substation_ids, list):
+                hub.subscribe(websocket, substation_ids)
+            elif action == "unsubscribe" and isinstance(substation_ids, list):
+                hub.unsubscribe(websocket, substation_ids)
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:

@@ -14,6 +14,8 @@ import argparse
 import math
 import random
 import time
+import json
+import os
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -60,7 +62,7 @@ class DeviceSim:
         self.rated = device["rated_load_kw"]
         self.online = device["status"] == "online"
         self.rng = rng
-        self.energy = rng.uniform(1_000, 90_000)  # meters are not new
+        self.energy = device.get("energy", rng.uniform(1_000, 90_000))  # load from state or randomize
         self.phase = rng.uniform(0, 2 * math.pi)  # de-synchronise identical devices
         self.fault: str | None = None
 
@@ -137,6 +139,19 @@ def main() -> None:
             raise SystemExit("no devices — run `python -m app.seed` first")
         if args.devices:
             devices = devices[: args.devices]
+            
+        # N3: Load previous energy state
+        state_file = os.path.join(os.path.dirname(__file__), ".simulator_state.json")
+        try:
+            with open(state_file, "r") as f:
+                state = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            state = {}
+            
+        for d in devices:
+            if str(d["id"]) in state:
+                d["energy"] = state[str(d["id"])]
+                
         sims = {d["label"]: DeviceSim(d, rng) for d in devices}
 
         for spec in args.fault:
@@ -181,6 +196,12 @@ def main() -> None:
 
     if not args.backfill_minutes and not args.duration:
         print("nothing to do — pass --backfill-minutes and/or --duration")
+
+    # Save energy state
+    if sim_list:
+        state = {str(s.id): s.energy for s in sim_list}
+        with open(state_file, "w") as f:
+            json.dump(state, f)
 
 
 if __name__ == "__main__":

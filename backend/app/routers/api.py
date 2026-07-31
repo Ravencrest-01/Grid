@@ -3,16 +3,18 @@ its threadpool, which is what the blocking psycopg pool wants. The WebSocket pat
 (batch 3) is async and never touches the database directly."""
 
 from datetime import datetime, timedelta, timezone
+from typing import Literal
+from enum import Enum
 
 from fastapi import APIRouter, Header, HTTPException, Query
 
 from .. import db
 from ..config import settings
 from ..schemas import (
-    Device, IngestResult, ReadingFrame, ReadingIn, ReadingSeries,
-    Substation, SubstationDetail, Summary,
+    Alert, AnomalyScore, CostSimulation, Device, IngestResult, ReadingFrame, 
+    ReadingIn, ReadingSeries, Substation, SubstationDetail, Summary, Tariff,
 )
-from ..services import health, ingest as ingest_svc, readings as readings_svc
+from ..services import alerts, cost, health, ingest as ingest_svc, readings as readings_svc
 
 router = APIRouter(prefix="/api")
 
@@ -63,19 +65,17 @@ def ingest(readings: list[ReadingIn], x_ingest_token: str = Header(default="")) 
 @router.get("/summary", response_model=Summary)
 def summary() -> Summary:
     devices = db.query(LATEST_PER_DEVICE)
-    alerts = _open_alerts_by_device()
+    open_alerts = _open_alerts_by_device()
 
     by_health: dict[str, int] = {"normal": 0, "warning": 0, "critical": 0, "offline": 0}
     for d in devices:
-        a = alerts.get(d["id"], {})
+        a = open_alerts.get(d["id"], {})
         h = health.device_health(
             d["status"], d["active_power_kw"], d["rated_load_kw"],
             a.get("open_alerts", 0), a.get("critical_alerts", 0),
         )
         by_health[h] += 1
 
-    # ponytail: scans today's readings to find the grid-wide peak. Cheap at demo
-    # volume; becomes a continuous aggregate the moment TimescaleDB is real.
     peak = db.query_one(
         "SELECT coalesce(max(total), 0) AS peak FROM ("
         "  SELECT sum(active_power_kw) AS total FROM reading"
@@ -116,7 +116,7 @@ def substation_detail(substation_id: int) -> SubstationDetail:
 
 def _substation_rollup(substation_id: int | None = None) -> list[Substation]:
     sql = f"""
-    WITH latest AS ({LATEST_PER_DEVICE}), alerts AS ({OPEN_ALERTS_BY_SUBSTATION})
+    WITH latest AS ({LATEST_PER_DEVICE}), alert_counts AS ({OPEN_ALERTS_BY_SUBSTATION})
     SELECT s.id, s.name, s.region, s.capacity_kw, s.lat, s.lng,
            count(l.id)                                       AS device_count,
            count(*) FILTER (WHERE l.status = 'online')        AS online_count,
@@ -125,7 +125,7 @@ def _substation_rollup(substation_id: int | None = None) -> list[Substation]:
            coalesce(max(a.critical_alerts), 0)                AS critical_alerts
     FROM substation s
     LEFT JOIN latest l ON l.substation_id = s.id
-    LEFT JOIN alerts a ON a.substation_id = s.id
+    LEFT JOIN alert_counts a ON a.substation_id = s.id
     WHERE (%s::int IS NULL OR s.id = %s)
     GROUP BY s.id ORDER BY s.name
     """
@@ -148,7 +148,10 @@ def _substation_rollup(substation_id: int | None = None) -> list[Substation]:
 
 
 @router.get("/devices", response_model=list[Device])
-def devices(substation_id: int | None = None, status: str | None = None) -> list[Device]:
+def get_devices(
+    substation_id: int | None = None,
+    status: Literal["online", "offline", "maintenance"] | None = None
+) -> list[Device]:
     rows = db.query(
         "SELECT * FROM device WHERE (%s::int IS NULL OR substation_id = %s) "
         "AND (%s::text IS NULL OR status = %s) ORDER BY label",
@@ -170,7 +173,7 @@ def device_readings(
     device_id: int,
     frm: datetime | None = Query(default=None, alias="from"),
     to: datetime | None = None,
-    bucket: str = "auto",
+    bucket: Literal["auto", "raw", "minute", "hour"] = "auto",
 ) -> ReadingSeries:
     to = to or datetime.now(timezone.utc)
     frm = frm or to - timedelta(hours=1)
@@ -181,4 +184,95 @@ def device_readings(
     try:
         return readings_svc.series(device_id, frm, to, bucket)
     except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/anomalies", response_model=list[AnomalyScore])
+def get_anomalies(
+    device_id: int | None = None,
+    frm: datetime | None = Query(default=None, alias="from"),
+    to: datetime | None = None
+) -> list[AnomalyScore]:
+    to = to or datetime.now(timezone.utc)
+    frm = frm or to - timedelta(hours=24)
+    sql = "SELECT * FROM anomaly_score WHERE ts >= %s AND ts <= %s"
+    params = [frm, to]
+    if device_id:
+        sql += " AND device_id = %s"
+        params.append(device_id)
+    sql += " ORDER BY ts DESC LIMIT 1000"
+    rows = db.query(sql, params)
+    return [AnomalyScore(**r) for r in rows]
+
+
+class AlertStatus(str, Enum):
+    open = "open"
+    resolved = "resolved"
+
+class AlertSeverity(str, Enum):
+    info = "info"
+    warning = "warning"
+    critical = "critical"
+
+@router.get("/alerts", response_model=list[Alert])
+def get_alerts(
+    status: AlertStatus | None = None,
+    severity: AlertSeverity | None = None
+) -> list[Alert]:
+    sql = "SELECT * FROM alert WHERE 1=1"
+    params = []
+    if status:
+        sql += " AND status = %s"
+        params.append(status)
+    if severity:
+        sql += " AND severity = %s"
+        params.append(severity)
+    sql += " ORDER BY triggered_at DESC LIMIT 1000"
+    rows = db.query(sql, params)
+    return [Alert(**r) for r in rows]
+
+
+@router.post("/alerts/{alert_id}/resolve", response_model=Alert)
+def resolve_alert(alert_id: int) -> Alert:
+    row = db.query_one("SELECT * FROM alert WHERE id = %s", (alert_id,))
+    if not row:
+        raise HTTPException(404, "alert not found")
+    alerts.resolve(alert_id)
+    # Refetch to get updated status/resolved_at
+    row = db.query_one("SELECT * FROM alert WHERE id = %s", (alert_id,))
+    return Alert(**row)
+
+
+@router.get("/tariffs", response_model=list[Tariff])
+def get_tariffs(region: str | None = None) -> list[Tariff]:
+    sql = "SELECT * FROM tariff"
+    params = []
+    if region:
+        sql += " WHERE region = %s"
+        params.append(region)
+    rows = db.query(sql, params)
+    return [Tariff(**r) for r in rows]
+
+
+@router.post("/cost/simulate", response_model=CostSimulation)
+def simulate_cost(
+    tariff_id: int,
+    device_id: int | None = None,
+    substation_id: int | None = None,
+    shift_pct: float = Query(0.0, ge=0.0, le=1.0),
+    frm: datetime | None = Query(default=None, alias="from"),
+    to: datetime | None = None
+) -> CostSimulation:
+    to = to or datetime.now(timezone.utc)
+    frm = frm or to - timedelta(days=7)
+    if frm >= to:
+        raise HTTPException(422, "`from` must be before `to`")
+    if not device_id and not substation_id:
+        raise HTTPException(422, "Must provide device_id or substation_id")
+    
+    try:
+        return cost.simulate_cost(tariff_id, shift_pct, frm, to, device_id, substation_id)
+    except ValueError as e:
+        if "not found" in str(e).lower():
+            raise HTTPException(404, str(e))
         raise HTTPException(422, str(e))

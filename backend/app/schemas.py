@@ -56,6 +56,7 @@ class Bucket(BaseModel):
     frequency_hz: float
     power_factor: float
     peak_power_kw: float
+    energy_kwh: float
     n: int
 
 
@@ -115,4 +116,40 @@ class Tariff(BaseModel):
     peak_start: time
     peak_end: time
     peak_multiplier: float
+    currency: str
+    timezone: str
+
+
+class Alert(BaseModel):
+    id: int
+    device_id: int
+    alert_type: str
+    severity: str
+    message: str
+    triggered_at: datetime
+    resolved_at: datetime | None = None
+    status: str
+
+
+class AnomalyScore(BaseModel):
+    device_id: int
+    ts: datetime
+    score: float
+    model_version: str
+    is_anomaly: bool
+
+
+class CostSimulation(BaseModel):
+    device_id: int | None = None
+    substation_id: int | None = None
+    tariff_id: int
+    total_kwh: float
+    peak_kwh: float
+    offpeak_kwh: float
+    baseline_cost: float
+    shifted_cost: float
+    savings: float
+    savings_pct: float
+    peak_kwh_moved: float
+    shift_pct: float
     currency: str

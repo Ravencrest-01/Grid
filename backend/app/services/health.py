@@ -6,6 +6,7 @@ whether it arrives via the topology view or via an alert.
 
 OVERLOAD_PCT = 100.0   # load above rated -> critical
 WARNING_PCT = 85.0     # approaching rated -> warning
+FLATLINE_MINUTES = 5   # elapsed minutes before a device is considered flatlined
 
 
 def device_health(

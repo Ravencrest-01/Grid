@@ -4,3 +4,5 @@ psycopg[binary,pool]
 pydantic-settings
 httpx
 pytest
+numpy
+scikit-learn
