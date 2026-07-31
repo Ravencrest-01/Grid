@@ -9,7 +9,7 @@ import { useTelemetryStore } from '@/store/telemetry';
 
 export interface TopologyContainerProps {
   selectedSubstationId?: number | null;
-  onSubstationSelect?: (id: number) => void;
+  onSubstationSelect?: (id: number | null) => void;
 }
 
 export function TopologyContainer({ selectedSubstationId, onSubstationSelect }: TopologyContainerProps) {
