@@ -10,12 +10,15 @@
     "cssVariables": true,
     "prefix": ""
   },
+  "iconLibrary": "lucide",
   "aliases": {
     "components": "@/components/imported/shadcn",
-    "ui": "@/components/imported/shadcn/ui",
     "utils": "@/lib/cn",
+    "ui": "@/components/imported/shadcn/ui",
     "lib": "@/lib",
     "hooks": "@/hooks"
   },
-  "iconLibrary": "lucide"
+  "registries": {
+    "@bklit": "https://ui.bklit.com/r/{name}.json"
+  }
 }

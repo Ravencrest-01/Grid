@@ -49,3 +49,6 @@ export type { StatTileProps } from './StatTile'
 
 export { Toggle } from './Toggle'
 export type { ToggleProps } from './Toggle'
+
+export { Toaster } from './Toaster'
+export type { ToasterPropsExt as ToasterProps } from './Toaster'

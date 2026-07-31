@@ -23,6 +23,7 @@ export const useAlertsStore = create<AlertsState>()((set) => ({
         triggered_at: new Date().toISOString(),
         resolved_at: null,
       };
+      
       // Prepend to top
       return { alerts: [newAlert, ...state.alerts] };
     }),

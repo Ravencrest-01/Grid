@@ -1,5 +1,4 @@
 import { Line, LineChart, ResponsiveContainer, YAxis } from 'recharts';
-import styles from './Sparkline.module.css';
 
 export interface SparklineProps {
   points: { ts: string; val: number }[];
@@ -8,7 +7,7 @@ export interface SparklineProps {
 
 export function Sparkline({ points, seriesSlot }: SparklineProps) {
   if (points.length === 0) {
-    return <div className={styles.empty} />;
+    return <div className="h-8 w-16 bg-surface-overlay rounded-sm" />;
   }
 
   // Calculate domain nicely to give some breathing room
@@ -18,7 +17,7 @@ export function Sparkline({ points, seriesSlot }: SparklineProps) {
   const diff = Math.max(max - min, 1);
 
   return (
-    <div className={styles.container}>
+    <div className="h-8 w-16">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={points}>
           <YAxis domain={[min - diff * 0.1, max + diff * 0.1]} hide />

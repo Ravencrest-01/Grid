@@ -43,8 +43,11 @@ export function ChartsContainer({ substationId }: ChartsContainerProps) {
     if (!firstDeviceLive) return [];
     
     const tsArray = firstDeviceLive.activePowerKw.toArray();
+    // Drop the very last point to prevent the "cliff" glitch where some devices
+    // haven't reported their metrics for the current second yet.
+    const stableTsArray = tsArray.length > 1 ? tsArray.slice(0, -1) : tsArray;
     
-    return tsArray.map((ref, idx) => {
+    return stableTsArray.map((ref, idx) => {
       let active_power_kw = 0;
       let voltage_v = 0;
       let current_a = 0;

@@ -27,8 +27,5 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-.env.example
-
 # App state
 .simulator_state.json
-

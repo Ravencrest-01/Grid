@@ -36,6 +36,8 @@
 .alerts {
   grid-area: alerts;
   min-width: 0;
+  height: 0;
+  min-height: 100%;
 }
 
 /* One column before the alert rail gets too narrow to read. */

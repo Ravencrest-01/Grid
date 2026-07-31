@@ -3,7 +3,7 @@ import { getTariffs, simulateCost } from '@/lib/api';
 import type { Tariff, CostSimulation } from '@/types/api';
 import { SavingsBar } from '@/components/created/charts/SavingsBar';
 import { Badge, Select, Slider } from '@/components/created/ui';
-import styles from './CostContainer.module.css';
+
 
 export interface CostContainerProps {
   substationId?: number | null;
@@ -88,9 +88,9 @@ export function CostContainer({ substationId }: CostContainerProps) {
   [tariffs, selectedTariffId]);
 
   return (
-    <div className={styles.container}>
-      <div className={styles.controls}>
-        <div className={styles.tariffSelect}>
+    <div className="flex flex-col gap-8 w-full">
+      <div className="flex flex-col gap-6 pb-6 border-b border-border">
+        <div className="flex flex-col gap-2">
           {tariffs.length > 0 ? (
             <Select
               label="Tariff Structure"
@@ -102,17 +102,17 @@ export function CostContainer({ substationId }: CostContainerProps) {
               }))}
             />
           ) : (
-            <div className={styles.emptyText}>No tariffs available</div>
+            <div className="text-center text-sm text-muted-foreground p-6 bg-surface-sunken rounded-sm">No tariffs available</div>
           )}
           {activeTariff && (
-            <div className={styles.tariffDetails}>
+            <div className="flex gap-2 mt-1">
               <Badge tone="warning">Peak: {activeTariff.peak_start.slice(0, 5)} - {activeTariff.peak_end.slice(0, 5)}</Badge>
               <Badge tone="critical">{activeTariff.peak_multiplier}x Multiplier</Badge>
             </div>
           )}
         </div>
 
-        <div className={styles.sliderControl}>
+        <div className="flex flex-col gap-2">
           <Slider
             label="Load Shift Target"
             value={shiftPct}
@@ -122,17 +122,17 @@ export function CostContainer({ substationId }: CostContainerProps) {
             onChange={setShiftPct}
             disabled={!selectedTariffId || loading}
           />
-          <p className={styles.helpText}>
+          <p className="text-xs text-muted-foreground m-0">
             Simulate the financial impact of shifting peak load to off-peak hours.
           </p>
         </div>
       </div>
 
-      <div className={styles.results}>
+      <div className="min-h-30 flex flex-col justify-center">
         {error ? (
-          <div className={styles.error}>{error}</div>
+          <div className="text-center text-sm text-status-critical p-6 bg-surface-sunken rounded-sm">{error}</div>
         ) : loading && !simulation ? (
-          <div className={styles.loading}>Running simulation...</div>
+          <div className="text-center text-sm text-muted-foreground p-6 bg-surface-sunken rounded-sm">Running simulation...</div>
         ) : simulation ? (
           <SavingsBar
             baselineCost={simulation.baseline_cost}
@@ -142,7 +142,7 @@ export function CostContainer({ substationId }: CostContainerProps) {
             currency={simulation.currency}
           />
         ) : (
-          <div className={styles.emptyText}>
+          <div className="text-center text-sm text-muted-foreground p-6 bg-surface-sunken rounded-sm">
             {substationId
               ? 'Select a tariff to see simulation'
               : 'Select a substation on the topology map to simulate its cost'}

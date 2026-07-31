@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { TopologyMap } from '@/components/created/grid/TopologyMap';
 import type { TopologySubstation } from '@/components/created/grid/TopologyMap';
 import { NodeDrawer } from '@/components/created/grid/NodeDrawer';
+import { DeviceCommandPalette } from '@/components/created/grid/DeviceCommandPalette';
 import { getSubstations, getDevices, getLatestReading } from '@/lib/api';
 import type { Substation, Device, ReadingFrame } from '@/types/api';
 import { useTelemetryStore } from '@/store/telemetry';
@@ -116,6 +117,10 @@ export function TopologyContainer({ selectedSubstationId, onSubstationSelect }: 
         health={nodeDetails?.status || (selectedDevice?.status === 'online' ? 'normal' : 'offline')}
         loading={nodeLoading}
         metrics={nodeDetails?.metrics}
+      />
+      <DeviceCommandPalette 
+        devices={devices} 
+        onSelect={(id) => setSelectedNodeId(id)} 
       />
     </>
   );

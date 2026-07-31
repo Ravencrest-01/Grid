@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Toggle } from '@/components/created/ui';
-import styles from './ChartFrame.module.css';
 
 export interface ChartFrameProps {
   title: string;
@@ -14,21 +13,21 @@ export function ChartFrame({ title, unit, legend, tableView, children }: ChartFr
   const [showTable, setShowTable] = useState(false);
 
   return (
-    <div className={styles.frame}>
-      <header className={styles.header}>
-        <div className={styles.titleGroup}>
-          <h3 className={styles.title}>{title}</h3>
-          {unit && <span className={styles.unit}>({unit})</span>}
+    <div className="flex flex-col gap-4 w-full h-full">
+      <header className="flex items-center justify-between">
+        <div className="flex items-baseline gap-2">
+          <h3 className="text-base font-semibold text-foreground m-0">{title}</h3>
+          {unit && <span className="text-sm text-secondary-foreground">({unit})</span>}
         </div>
-        <div className={styles.actions}>
-          {legend && <div className={styles.legend}>{legend}</div>}
+        <div className="flex items-center gap-4">
+          {legend && <div className="flex items-center gap-2">{legend}</div>}
           {tableView && (
             <Toggle
               pressed={showTable}
               onChange={setShowTable}
               label={showTable ? 'Show chart view' : 'Show table view'}
             >
-              <span aria-hidden="true" className={styles.toggleIcon}>
+              <span aria-hidden="true" className="text-sm">
                 {showTable ? '📈' : '▦'}
               </span>
             </Toggle>
@@ -36,7 +35,7 @@ export function ChartFrame({ title, unit, legend, tableView, children }: ChartFr
         </div>
       </header>
       
-      <div className={styles.content}>
+      <div className="flex-1 min-h-0 w-full relative">
         {showTable && tableView ? tableView : children}
       </div>
     </div>

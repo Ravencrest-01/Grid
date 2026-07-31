@@ -7,7 +7,7 @@
 | **Pulled with** | `shadcn@4.16.0` CLI |
 | **Date** | 2026-07-31 |
 | **Licence** | MIT |
-| **Runtime deps** | `radix-ui@1.6.7`, `lucide-react@1.28.0` |
+| **Runtime deps** | `radix-ui@1.6.7`, `lucide-react@1.28.0`, `cmdk@1.1.1` |
 
 ## Files
 
@@ -17,6 +17,9 @@ ui/tooltip.tsx      Radix Tooltip — backs created/ui/Tooltip
 ui/slider.tsx       Radix Slider  — backs created/ui/Slider
 ui/select.tsx       Radix Select  — backs created/ui/Select
 ui/scroll-area.tsx  Radix ScrollArea — backs created/ui/ScrollArea
+ui/command.tsx      cmdk Command — backs created/ui/Command
+ui/dialog.tsx       Radix Dialog — backs created/ui/Dialog
+ui/table.tsx        shadcn Table — backs created/charts/DataTable
 ```
 
 ## Rules

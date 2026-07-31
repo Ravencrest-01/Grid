@@ -1,31 +1,24 @@
 import { useEffect, useState } from 'react'
 
-import styles from './App.module.css'
-import { Badge, Card, Toggle } from '@/components/created/ui'
+import { Card, Toggle } from '@/components/created/ui'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
-import { getHealth } from '@/lib/api'
 import { applyTheme, currentTheme, watchSystemTheme, type Theme } from '@/lib/theme'
-import { formatCount } from '@/lib/format'
-import type { Health } from '@/types/api'
 
 import { KpiContainer } from '@/features/KpiContainer'
 import { TopologyContainer } from '@/features/TopologyContainer'
 import { ChartsContainer } from '@/features/ChartsContainer'
 import { AlertsContainer } from '@/features/AlertsContainer'
+import { LogsContainer } from '@/features/LogsContainer'
 import { CostContainer } from '@/features/CostContainer'
-
-type BackendState =
-  | { kind: 'loading' }
-  | { kind: 'ok'; health: Health }
-  | { kind: 'down'; reason: string }
+import { Toaster } from '@/components/created/ui'
 
 /**
  * Batch 1 shell. Each region is a placeholder naming the batch that fills it —
  * the layout, tokens and primitives are real, the dashboard content is not yet.
  */
 export function App() {
+  const [view, setView] = useState<'dashboard' | 'logs'>('dashboard')
   const [theme, setTheme] = useState<Theme>(() => currentTheme())
-  const [backend, setBackend] = useState<BackendState>({ kind: 'loading' })
   const [selectedSubstationId, setSelectedSubstationId] = useState<number | null>(null)
 
   useEffect(() => {
@@ -35,33 +28,22 @@ export function App() {
   // Follow the OS only while the user has expressed no preference.
   useEffect(() => watchSystemTheme(setTheme), [])
 
-  // Proves the API client and the dev proxy end to end. Batch 2 replaces this
-  // with the real telemetry connection.
-  useEffect(() => {
-    const controller = new AbortController()
-    getHealth(controller.signal)
-      .then((health) => setBackend({ kind: 'ok', health }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setBackend({
-          kind: 'down',
-          reason: error instanceof Error ? error.message : 'unreachable',
-        })
-      })
-    return () => controller.abort()
-  }, [])
-
   return (
-    <div className={styles.app}>
-      <header className={styles.header}>
-        <div className={styles.brand}>
-          <span className={styles.mark} aria-hidden="true" />
-          <span className={styles.name}>GridSight</span>
-          <span className={styles.tagline}>Energy &amp; Grid Monitoring</span>
+    <div className="flex flex-col min-h-full">
+      <header className="sticky top-0 z-10 flex gap-4 items-center justify-between h-header px-5 bg-surface-card border-b border-border">
+        <div className="flex gap-3 items-baseline min-w-0">
+          <span className="self-center w-2.5 h-2.5 bg-series-1 rounded-sm" aria-hidden="true" />
+          <span className="text-lg font-semibold tracking-tight">GridSight</span>
+          <span className="overflow-hidden text-sm text-muted-foreground text-ellipsis whitespace-nowrap max-sm:hidden">Energy &amp; Grid Monitoring</span>
         </div>
 
-        <div className={styles.headerRight}>
-          <BackendBadge state={backend} />
+        <div className="flex shrink-0 gap-3 items-center">
+          <button 
+            onClick={() => setView(view === 'dashboard' ? 'logs' : 'dashboard')}
+            className="text-sm font-medium px-3 py-1.5 bg-surface-sunken border border-border rounded hover:bg-surface-hover transition-colors"
+          >
+            {view === 'dashboard' ? 'View Event Logs' : 'Back to Dashboard'}
+          </button>
           <Toggle
             pressed={theme === 'dark'}
             onChange={(dark) => setTheme(dark ? 'dark' : 'light')}
@@ -72,43 +54,42 @@ export function App() {
         </div>
       </header>
 
-      <DashboardLayout
-        kpi={<KpiContainer />}
-        topology={
-          <Card title="Grid topology" className={styles.tall}>
-            <TopologyContainer 
-              selectedSubstationId={selectedSubstationId} 
-              onSubstationSelect={(id) => setSelectedSubstationId(id === selectedSubstationId ? null : id)} 
-            />
+      {view === 'dashboard' ? (
+        <DashboardLayout
+          kpi={<KpiContainer />}
+          topology={
+            <Card title="Grid topology" className="min-h-80">
+              <TopologyContainer 
+                selectedSubstationId={selectedSubstationId} 
+                onSubstationSelect={(id) => setSelectedSubstationId(id === selectedSubstationId ? null : id)} 
+              />
+            </Card>
+          }
+          charts={
+            <Card title="Live charts" className="min-h-80">
+              <ChartsContainer substationId={selectedSubstationId} />
+            </Card>
+          }
+          alerts={
+            <Card title="Alerts" className="min-h-80">
+              <AlertsContainer />
+            </Card>
+          }
+          cost={
+            <Card title="Cost simulator">
+              <CostContainer substationId={selectedSubstationId} />
+            </Card>
+          }
+        />
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col w-full max-w-5xl mx-auto p-6 gap-4">
+          <h1 className="text-2xl font-bold tracking-tight">Event Logs</h1>
+          <Card className="flex-1 min-h-0">
+            <LogsContainer />
           </Card>
-        }
-        charts={
-          <Card title="Live charts" className={styles.tall}>
-            <ChartsContainer substationId={selectedSubstationId} />
-          </Card>
-        }
-        alerts={
-          <Card title="Alerts" className={styles.tall}>
-            <AlertsContainer />
-          </Card>
-        }
-        cost={
-          <Card title="Cost simulator">
-            <CostContainer substationId={selectedSubstationId} />
-          </Card>
-        }
-      />
+        </div>
+      )}
+      <Toaster theme={theme} />
     </div>
-  )
-}
-
-function BackendBadge({ state }: { state: BackendState }) {
-  if (state.kind === 'loading') return <Badge tone="offline">Connecting</Badge>
-  if (state.kind === 'down') return <Badge tone="critical">Backend down</Badge>
-  return (
-    <Badge tone="normal">
-      {formatCount(state.health.counts.devices)} devices ·{' '}
-      {formatCount(state.health.counts.readings)} readings
-    </Badge>
   )
 }

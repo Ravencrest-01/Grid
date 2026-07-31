@@ -2,8 +2,6 @@ import { useId } from 'react'
 
 import { Slider as ShadSlider } from '@/components/imported/shadcn/ui/slider'
 
-import styles from './Slider.module.css'
-
 export interface SliderProps {
   value: number
   min: number
@@ -42,16 +40,16 @@ export function Slider({
     // props down to it. Naming the group gets the label announced when focus
     // reaches the thumb, without editing vendored source.
     <div
-      className={styles.container}
+      className="flex flex-col gap-3 w-full [&_[data-slot=slider-track]]:bg-border-strong"
       role={label ? 'group' : undefined}
       aria-labelledby={label ? labelId : undefined}
     >
       {label && (
-        <div className={styles.labelRow}>
-          <span className={styles.label} id={labelId}>
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium text-foreground" id={labelId}>
             {label}
           </span>
-          <span className={styles.value}>{formatValue(value)}</span>
+          <span className="text-sm text-secondary-foreground tabular-nums">{formatValue(value)}</span>
         </div>
       )}
       <ShadSlider

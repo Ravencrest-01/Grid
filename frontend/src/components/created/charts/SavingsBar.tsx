@@ -1,5 +1,5 @@
 import { formatMoney } from '@/lib/format';
-import styles from './SavingsBar.module.css';
+import { cn } from '@/lib/cn';
 
 export interface SavingsBarProps {
   baselineCost: number;
@@ -20,40 +20,40 @@ export function SavingsBar({ baselineCost, shiftedCost, savings, savingsPct, cur
   const shiftedWidth = max > 0 ? (shiftedCost / max) * 100 : 0;
 
   return (
-    <div className={styles.container}>
-      <div className={styles.metricsRow}>
-        <div className={styles.metric}>
-          <span className={styles.label}>Baseline Cost</span>
-          <span className={styles.value}>{formatMoney(baselineCost, currency)}</span>
+    <div className="flex flex-col gap-6 w-full">
+      <div className="grid grid-cols-3 gap-4 pb-4 border-b border-border">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-secondary-foreground uppercase font-semibold tracking-wide">Baseline Cost</span>
+          <span className="text-lg text-foreground font-medium tabular-nums">{formatMoney(baselineCost, currency)}</span>
         </div>
-        <div className={styles.metric}>
-          <span className={styles.label}>Shifted Cost</span>
-          <span className={styles.value}>{formatMoney(shiftedCost, currency)}</span>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-secondary-foreground uppercase font-semibold tracking-wide">Shifted Cost</span>
+          <span className="text-lg text-foreground font-medium tabular-nums">{formatMoney(shiftedCost, currency)}</span>
         </div>
-        <div className={`${styles.metric} ${styles.alignRight}`}>
-          <span className={styles.label}>{isIncrease ? 'Additional Cost' : 'Savings'}</span>
-          <span className={`${styles.value} ${isIncrease ? styles.negative : styles.positive}`}>
+        <div className="flex flex-col gap-1 text-right items-end">
+          <span className="text-xs text-secondary-foreground uppercase font-semibold tracking-wide">{isIncrease ? 'Additional Cost' : 'Savings'}</span>
+          <span className={cn('text-lg font-medium tabular-nums', isIncrease ? 'text-status-critical' : 'text-status-normal')}>
             {isIncrease ? '+' : '-'}{formatMoney(absSavings, currency)} ({isIncrease ? '+' : ''}{savingsPct.toFixed(1)}%)
           </span>
         </div>
       </div>
 
-      <div className={styles.chartArea}>
-        <div className={styles.barContainer}>
-          <div className={styles.barLabel}>Baseline</div>
-          <div className={styles.barTrack}>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-4">
+          <div className="w-16 text-sm text-secondary-foreground font-medium">Baseline</div>
+          <div className="flex-1 h-3 bg-surface-sunken rounded-full overflow-hidden">
             <div 
-              className={`${styles.barFill} ${styles.baseline}`} 
-              style={{ width: `${baselineWidth}%` }}
+              className="h-full rounded-full duration-300 ease-in-out bg-muted-foreground" 
+              style={{ width: `${baselineWidth}%`, transitionProperty: 'width' }}
             />
           </div>
         </div>
-        <div className={styles.barContainer}>
-          <div className={styles.barLabel}>Shifted</div>
-          <div className={styles.barTrack}>
+        <div className="flex items-center gap-4">
+          <div className="w-16 text-sm text-secondary-foreground font-medium">Shifted</div>
+          <div className="flex-1 h-3 bg-surface-sunken rounded-full overflow-hidden">
             <div 
-              className={`${styles.barFill} ${styles.shifted}`} 
-              style={{ width: `${shiftedWidth}%` }}
+              className="h-full rounded-full duration-300 ease-in-out bg-series-3" 
+              style={{ width: `${shiftedWidth}%`, transitionProperty: 'width' }}
             />
           </div>
         </div>

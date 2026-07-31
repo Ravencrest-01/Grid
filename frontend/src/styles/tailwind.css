@@ -48,6 +48,8 @@
   --color-border: var(--gs-border);
   --color-input: var(--gs-border-strong);
   --color-ring: var(--gs-focus);
+  --color-surface-overlay: var(--gs-surface-overlay);
+  --color-border-strong: var(--gs-border-strong);
 
   /* --- GridSight's own roles, available as utilities --------------------- */
   --color-surface-page: var(--gs-surface-page);
@@ -65,14 +67,171 @@
   --color-series-3: var(--gs-series-3);
   --color-series-4: var(--gs-series-4);
   --color-series-5: var(--gs-series-5);
+  --color-series-6: var(--gs-series-6);
+  --color-series-7: var(--gs-series-7);
+  --color-series-8: var(--gs-series-8);
 
   /* --- shape, type, motion ---------------------------------------------- */
   --radius-sm: var(--gs-radius-sm);
   --radius-md: var(--gs-radius-md);
   --radius-lg: var(--gs-radius-lg);
+  --radius-pill: var(--gs-radius-pill);
+
+  --shadow-sm: var(--gs-shadow-sm);
+  --shadow-md: var(--gs-shadow-md);
+  --shadow-lg: var(--gs-shadow-lg);
 
   --font-sans: var(--gs-font-sans);
   --font-mono: var(--gs-font-mono);
 
+  --text-xs: var(--gs-text-xs);
+  --text-sm: var(--gs-text-sm);
+  --text-base: var(--gs-text-base);
+  --text-lg: var(--gs-text-lg);
+  --text-xl: var(--gs-text-xl);
+  --text-hero: var(--gs-text-hero);
+
+  --font-weight-regular: var(--gs-weight-regular);
+  --font-weight-medium: var(--gs-weight-medium);
+  --font-weight-semibold: var(--gs-weight-semibold);
+
+  --leading-tight: var(--gs-leading-tight);
+  --leading-normal: var(--gs-leading-normal);
+
+  --ease-gs: var(--gs-ease);
+
+  --color-status-normal-wash: var(--gs-status-normal-wash);
+  --color-status-warning-wash: var(--gs-status-warning-wash);
+  --color-status-critical-wash: var(--gs-status-critical-wash);
+  --color-status-offline-wash: var(--gs-status-offline-wash);
+
   --spacing-header: var(--gs-header-height);
+  --spacing-50: 200px;
+
+  --animate-alert-arrive: alert-arrive 1.4s var(--gs-ease) 1;
+
+  --color-chart-scale-pattern-color: var(----chart-scale-pattern-color);
+
+  --color-chart-scale-05: var(----chart-scale-05);
+
+  --color-chart-scale-04: var(----chart-scale-04);
+
+  --color-chart-scale-03: var(----chart-scale-03);
+
+  --color-chart-scale-02: var(----chart-scale-02);
+
+  --color-chart-scale-01: var(----chart-scale-01);
+
+  --color-chart-label: var(----chart-label);
+
+  --color-chart-marker-foreground: var(----chart-marker-foreground);
+
+  --color-chart-marker-border: var(----chart-marker-border);
+
+  --color-chart-marker-background: var(----chart-marker-background);
+
+  --color-chart-tooltip-muted: var(----chart-tooltip-muted);
+
+  --color-chart-tooltip-foreground: var(----chart-tooltip-foreground);
+
+  --color-chart-tooltip-background: var(----chart-tooltip-background);
+
+  --chart-brush-border: var(----chart-brush-border);
+
+  --color-chart-grid: var(----chart-grid);
+
+  --color-chart-crosshair: var(----chart-crosshair);
+
+  --chart-line-secondary: var(----chart-line-secondary);
+
+  --chart-line-primary: var(----chart-line-primary);
+
+  --color-chart-foreground-muted: var(----chart-foreground-muted);
+
+  --color-chart-foreground: var(----chart-foreground);
+
+  --color-chart-background: var(----chart-background);
+
+  --color-chart-5: var(----chart-5);
+
+  --color-chart-4: var(----chart-4);
+
+  --color-chart-3: var(----chart-3);
+
+  --color-chart-2: var(----chart-2);
+
+  --color-chart-1: var(----chart-1);
+}
+
+@utility duration-fast { transition-duration: var(--gs-duration-fast); }
+@utility duration-base { transition-duration: var(--gs-duration-base); }
+@utility transition-node { transition-property: transform, box-shadow; }
+
+@keyframes alert-arrive {
+  0% {
+    box-shadow: 0 0 0 0 var(--gs-status-critical-wash);
+    border-color: var(--gs-status-critical);
+  }
+
+  40% {
+    box-shadow: 0 0 0 4px var(--gs-status-critical-wash);
+    border-color: var(--gs-status-critical);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+:root {
+  --chart-1: oklch(0.32 0 none);
+  --chart-2: oklch(0.41 0 none);
+  --chart-3: oklch(0.54 0 none);
+  --chart-4: oklch(0.71 0 none);
+  --chart-5: oklch(0.89 0 none);
+  --chart-background: oklch(1 0 0);
+  --chart-foreground: oklch(0.145 0.004 285);
+  --chart-foreground-muted: oklch(0.55 0.014 260);
+  --chart-line-primary: var(--chart-1);
+  --chart-line-secondary: var(--chart-2);
+  --chart-crosshair: oklch(0.4 0.1828 274.34);
+  --chart-grid: oklch(0.9 0 0);
+  --chart-brush-border: var(--chart-grid);
+  --chart-tooltip-background: oklch(0.21 0.006 285 / 0.8);
+  --chart-tooltip-foreground: oklch(0.985 0 0);
+  --chart-tooltip-muted: oklch(0.65 0.01 260);
+  --chart-marker-background: oklch(0.97 0.005 260);
+  --chart-marker-border: oklch(0.85 0.01 260);
+  --chart-marker-foreground: oklch(0.3 0.01 260);
+  --chart-label: oklch(0.45 0.01 260);
+  --chart-scale-01: oklch(0.98 0.003 106);
+  --chart-scale-02: oklch(0.92 0.008 106);
+  --chart-scale-03: oklch(0.82 0.015 106);
+  --chart-scale-04: oklch(0.68 0.02 106);
+  --chart-scale-05: oklch(0.55 0.025 106);
+  --chart-scale-pattern-color: oklch(0.96 0.005 106);
+}
+
+.dark {
+  --chart-1: oklch(1 0 none);
+  --chart-2: oklch(0.73 0 none);
+  --chart-3: oklch(0.51 0 none);
+  --chart-4: oklch(0.39 0 none);
+  --chart-5: oklch(0.32 0 none);
+  --chart-background: oklch(0.145 0 0);
+  --chart-foreground: oklch(0.45 0 0);
+  --chart-foreground-muted: oklch(0.65 0.01 260);
+  --chart-crosshair: oklch(0.45 0 0);
+  --chart-grid: oklch(0.25 0 0);
+  --chart-brush-border: var(--chart-grid);
+  --chart-marker-background: oklch(0.25 0.01 260);
+  --chart-marker-border: oklch(0.4 0.01 260);
+  --chart-marker-foreground: oklch(0.9 0 0);
+  --chart-label: oklch(0.75 0.01 260);
+  --chart-scale-01: oklch(0.28 0.03 270);
+  --chart-scale-02: oklch(0.38 0.04 270);
+  --chart-scale-03: oklch(0.48 0.05 270);
+  --chart-scale-04: oklch(0.58 0.06 270);
+  --chart-scale-05: oklch(0.68 0.07 270);
+  --chart-scale-pattern-color: oklch(0.145 0 0);
 }

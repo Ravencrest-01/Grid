@@ -1,4 +1,4 @@
-import styles from './ConnectionStatus.module.css';
+import { cn } from '@/lib/cn';
 
 export interface ConnectionStatusProps {
   status: 'connecting' | 'connected' | 'disconnected';
@@ -6,20 +6,20 @@ export interface ConnectionStatusProps {
 
 export function ConnectionStatus({ status }: ConnectionStatusProps) {
   let label = 'Offline';
-  let dotClass = styles.dotOffline;
+  let dotClass = 'bg-status-offline';
 
   if (status === 'connected') {
     label = 'Live';
-    dotClass = styles.dotLive;
+    dotClass = 'bg-status-normal';
   } else if (status === 'connecting') {
     label = 'Reconnecting...';
-    dotClass = styles.dotConnecting;
+    dotClass = 'bg-status-warning animate-pulse';
   }
 
   return (
-    <div className={styles.container}>
-      <div className={`${styles.dot} ${dotClass}`} />
-      <span className={styles.label}>{label}</span>
+    <div className="flex items-center gap-2 px-3 py-1 bg-surface-overlay border border-border rounded-sm">
+      <div className={cn('w-2 h-2 rounded-full', dotClass)} />
+      <span className="text-sm text-foreground font-medium">{label}</span>
     </div>
   );
 }

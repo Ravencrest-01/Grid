@@ -6,8 +6,6 @@ import {
   SelectValue,
 } from '@/components/imported/shadcn/ui/select'
 
-import styles from './Select.module.css'
-
 export interface SelectOption<T extends string | number> {
   value: T
   label: string
@@ -42,8 +40,8 @@ export function Select<T extends string | number>({
   disabled,
 }: SelectProps<T>) {
   return (
-    <div className={styles.container}>
-      {label && <span className={styles.label}>{label}</span>}
+    <div className="flex flex-col gap-2 w-full min-w-0">
+      {label && <span className="text-sm font-medium text-secondary-foreground">{label}</span>}
       <ShadSelect
         value={value === null ? undefined : String(value)}
         disabled={disabled}

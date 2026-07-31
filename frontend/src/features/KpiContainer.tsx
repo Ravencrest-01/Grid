@@ -3,6 +3,7 @@ import { KpiStrip } from '@/components/created/grid/KpiStrip';
 import { getSummary } from '@/lib/api';
 import type { Summary } from '@/types/api';
 import { useTelemetryStore } from '@/store/telemetry';
+import { useAlertsStore } from '@/store/alerts';
 
 export function KpiContainer() {
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -11,6 +12,7 @@ export function KpiContainer() {
   // We need the total live load. We can calculate this by summing the latest active power
   // from all devices currently tracked in the store.
   const devices = useTelemetryStore((state) => state.devices);
+  const activeAlertsCount = useAlertsStore((state) => state.alerts.filter(a => a.status !== 'resolved').length);
   
   const liveTotalLoad = useMemo(() => {
     let total = 0;
@@ -46,7 +48,7 @@ export function KpiContainer() {
       peakLoadKwToday={summary?.peak_load_kw_today ?? 0}
       devicesOnline={summary?.devices_online ?? 0}
       devicesTotal={summary?.devices_total ?? 0}
-      activeAlerts={summary?.active_alerts ?? 0}
+      activeAlerts={activeAlertsCount}
       loading={!summary && !error}
     />
   );

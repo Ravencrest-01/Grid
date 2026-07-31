@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-
-import styles from './EmptyState.module.css'
+import { cn } from '@/lib/cn'
 
 export interface EmptyStateProps {
   icon?: ReactNode
@@ -20,17 +19,28 @@ export function EmptyState({
   tone = 'neutral',
 }: EmptyStateProps) {
   return (
-    <div className={styles.empty}>
+    <div className="flex flex-col gap-2 items-center justify-center py-8 px-4 text-center">
       {icon && (
-        <span className={`${styles.icon} ${styles[tone]}`} aria-hidden="true">
+        <span
+          className={cn(
+            'text-xl leading-none',
+            tone === 'critical' ? 'text-status-critical' : 'text-muted-foreground'
+          )}
+          aria-hidden="true"
+        >
           {icon}
         </span>
       )}
-      <p className={`${styles.title} ${tone === 'critical' ? styles.critical : ''}`}>
+      <p
+        className={cn(
+          'text-base font-medium',
+          tone === 'critical' ? 'text-status-critical' : 'text-secondary-foreground'
+        )}
+      >
         {title}
       </p>
-      {hint && <p className={styles.hint}>{hint}</p>}
-      {action && <div className={styles.action}>{action}</div>}
+      {hint && <p className="text-sm text-muted-foreground" style={{ maxWidth: '42ch' }}>{hint}</p>}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   )
 }

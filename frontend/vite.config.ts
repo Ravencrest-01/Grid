@@ -16,11 +16,12 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    host: true,
     proxy: {
-      '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true },
+      '/api': { target: 'http://172.22.62.9:8000', changeOrigin: true },
       // The health probe lives outside /api on the backend.
-      '/health': { target: 'http://127.0.0.1:8000', changeOrigin: true },
-      '/ws': { target: 'ws://127.0.0.1:8000', ws: true },
+      '/health': { target: 'http://172.22.62.9:8000', changeOrigin: true },
+      '/ws': { target: 'ws://172.22.62.9:8000', ws: true },
     },
   },
 })

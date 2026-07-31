@@ -2,12 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import { useTelemetryStore } from '@/store/telemetry';
 import { WsClient } from '@/lib/ws';
 import { getSubstations } from '@/lib/api';
-import { ConnectionStatus } from '@/components/created/grid/ConnectionStatus';
 
 export function TelemetryProvider({ children }: { children: React.ReactNode }) {
   const processMessage = useTelemetryStore((state) => state.processMessage);
   const setWsStatus = useTelemetryStore((state) => state.setWsStatus);
-  const wsStatus = useTelemetryStore((state) => state.wsStatus);
   
   const clientRef = useRef<WsClient | null>(null);
 
@@ -38,12 +36,5 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
     };
   }, [processMessage, setWsStatus]);
 
-  return (
-    <>
-      <div style={{ position: 'fixed', top: 'var(--gs-space-4)', right: 'var(--gs-space-4)', zIndex: 50 }}>
-        <ConnectionStatus status={wsStatus} />
-      </div>
-      {children}
-    </>
-  );
+  return <>{children}</>;
 }

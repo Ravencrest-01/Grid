@@ -31,6 +31,12 @@ const VENDORED = join('components', 'imported')
 /** Domain-free helpers that vendored components are allowed to depend on. */
 const IMPORTED_ALLOWED = ['@/components/imported', '@/lib/cn']
 
+// Tailwind's built-in palettes are a second design system. Ours is tokens.css.
+const TW_PALETTE =
+  /\b(?:bg|text|border|ring|fill|stroke|from|via|to|decoration|outline|shadow|accent|caret|divide|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+// Arbitrary values smuggle literals past every other check.
+const TW_ARBITRARY = /\b[a-z-]+-\[[^\]]+\]/
+
 const failures = []
 
 function walk(dir) {
@@ -85,6 +91,16 @@ for (const file of files) {
         if (!DEFINED_TOKENS.has(token)) {
           failures.push(`${at}  ${token} is not defined in styles/tokens.css`)
         }
+      }
+    }
+
+    // --- 1c. Tailwind utilities must only name roles, not values ---------
+    if (rel.endsWith('.tsx') && !rel.startsWith(VENDORED)) {
+      if (TW_PALETTE.test(line)) {
+        failures.push(`${at}  Tailwind palette colour used — use a --gs-* token utility instead (e.g., bg-card)`)
+      }
+      if (TW_ARBITRARY.test(line)) {
+        failures.push(`${at}  Tailwind arbitrary value used — use the token scale or expand the bridge`)
       }
     }
 

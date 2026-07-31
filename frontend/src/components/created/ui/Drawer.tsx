@@ -16,6 +16,7 @@ export interface DrawerProps {
   title?: string
   description?: string
   showHeader?: boolean
+  className?: string
   children: ReactNode
 }
 
@@ -36,11 +37,12 @@ export function Drawer({
   title = 'Details',
   description,
   showHeader = false,
+  className,
   children,
 }: DrawerProps) {
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent side={side}>
+      <SheetContent side={side} className={className}>
         {/* Radix requires a title for the accessible name. Keep it in the tree
             even when the panel draws its own header, just visually hidden. */}
         <SheetHeader className={showHeader ? undefined : 'sr-only'}>

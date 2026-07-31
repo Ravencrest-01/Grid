@@ -1,9 +1,9 @@
 import { ChartFrame } from '../charts/ChartFrame';
+import { Spinner } from '@/components/created/ui';
 import { MetricChart } from '../charts/MetricChart';
 import { DataTable } from '../charts/DataTable';
 import type { Column } from '../charts/DataTable';
 import { formatTime } from '@/lib/format';
-import styles from './LiveCharts.module.css';
 
 export interface DataPoint {
   ts: string;
@@ -32,14 +32,14 @@ const METRICS = [
 export function LiveCharts({ data, loading, live }: LiveChartsProps) {
   if (loading && data.length === 0) {
     return (
-      <div className={styles.loading}>
-        <div className={styles.spinner} />
+      <div className="flex items-center justify-center min-h-48">
+        <Spinner size="md" />
       </div>
     );
   }
 
   return (
-    <div className={styles.container}>
+    <div className="flex flex-col gap-8 w-full">
       {METRICS.map((metric) => {
         const points = data.map((d) => ({ ts: d.ts, val: d[metric.key] }));
         
@@ -49,7 +49,7 @@ export function LiveCharts({ data, loading, live }: LiveChartsProps) {
         ];
 
         return (
-          <div key={metric.key} className={styles.chartWrapper}>
+          <div key={metric.key} className="h-64 w-full">
             <ChartFrame 
               title={metric.label} 
               unit={metric.unit}
@@ -59,7 +59,6 @@ export function LiveCharts({ data, loading, live }: LiveChartsProps) {
                 points={points}
                 seriesSlot={metric.slot}
                 unit={metric.unit}
-                domain={metric.domain}
                 live={live}
               />
             </ChartFrame>

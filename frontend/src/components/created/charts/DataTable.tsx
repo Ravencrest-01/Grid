@@ -1,5 +1,13 @@
 import React from 'react';
-import styles from './DataTable.module.css';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/imported/shadcn/ui/table';
+import { cn } from '@/lib/cn';
 
 export interface Column<T> {
   header: string;
@@ -15,33 +23,39 @@ export interface DataTableProps<T> {
 
 export function DataTable<T>({ columns, rows, keyExtractor }: DataTableProps<T>) {
   if (rows.length === 0) {
-    return <div className={styles.empty}>No data available</div>;
+    return <div className="text-center p-8 text-muted-foreground text-sm">No data available</div>;
   }
 
   return (
-    <div className={styles.container}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
+    <div className="w-full h-full overflow-auto rounded-md border border-border">
+      <Table>
+        <TableHeader>
+          <TableRow>
             {columns.map((col, idx) => (
-              <th key={idx} className={col.align === 'right' ? styles.alignRight : styles.alignLeft}>
+              <TableHead
+                key={idx}
+                className={cn(col.align === 'right' && 'text-right')}
+              >
                 {col.header}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map((row) => (
-            <tr key={keyExtractor(row)}>
+            <TableRow key={keyExtractor(row)}>
               {columns.map((col, idx) => (
-                <td key={idx} className={col.align === 'right' ? styles.alignRight : styles.alignLeft}>
+                <TableCell
+                  key={idx}
+                  className={cn(col.align === 'right' && 'text-right')}
+                >
                   {col.accessor(row)}
-                </td>
+                </TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }

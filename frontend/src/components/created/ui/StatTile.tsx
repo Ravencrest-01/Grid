@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-
-import styles from './StatTile.module.css'
+import { cn } from '@/lib/cn'
 
 export interface StatTileProps {
   label: string
@@ -19,6 +18,12 @@ export interface StatTileProps {
   loading?: boolean
 }
 
+const stateStyles = {
+  normal: 'text-status-normal',
+  warning: 'text-status-warning',
+  critical: 'text-status-critical',
+}
+
 /**
  * The KPI hero figure. Proportional figures on purpose — tabular numerals are
  * for columns that must align vertically, not for a standalone number.
@@ -33,20 +38,24 @@ export function StatTile({
   loading,
 }: StatTileProps) {
   return (
-    <div className={styles.tile}>
-      <span className={styles.label}>{label}</span>
+    <div className="flex flex-col gap-1 min-w-0">
+      <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{label}</span>
 
       {loading ? (
-        <span className={styles.placeholder} aria-hidden="true" />
+        <span 
+          className="bg-surface-sunken rounded-sm" 
+          style={{ width: '60%', height: 'var(--gs-text-hero)' }} 
+          aria-hidden="true" 
+        />
       ) : (
-        <span className={`${styles.value} ${state ? styles[state] : ''}`}>
+        <span className={cn('flex gap-2 items-baseline text-hero font-semibold leading-tight text-foreground', state && stateStyles[state])}>
           {value}
-          {unit && <span className={styles.unit}>{unit}</span>}
+          {unit && <span className="text-lg font-normal text-muted-foreground">{unit}</span>}
         </span>
       )}
 
-      {detail && <span className={styles.detail}>{detail}</span>}
-      {chart && <div className={styles.chart}>{chart}</div>}
+      {detail && <span className="text-sm text-secondary-foreground">{detail}</span>}
+      {chart && <div className="mt-2">{chart}</div>}
     </div>
   )
 }

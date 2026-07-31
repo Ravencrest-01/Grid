@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 import { AnimatedNumber, StatTile } from '@/components/created/ui';
 import { Sparkline } from '@/components/created/charts/Sparkline';
 import { formatPower } from '@/lib/format';
-import styles from './KpiStrip.module.css';
 
 export interface KpiStripProps {
   totalLoadKw: number;
@@ -32,7 +31,7 @@ export function KpiStrip({
   const formatCount = useCallback((n: number) => String(Math.round(n)), []);
 
   return (
-    <div className={styles.strip}>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <StatTile
         label="Total Load"
         // The unit stays static while the figure animates — a number sliding
